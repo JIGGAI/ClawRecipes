@@ -14,7 +14,9 @@ import {
   deleteCronJobsViaCli,
   executeRemoveTeamPlan,
   loadCronJobsViaCli,
-  isProtectedTeamId,
+  validateRemovalTeamId,
+  validateRemovalWorkspace,
+  loadRemovalCronProvenance,
 } from "../lib/remove-team";
 import { resolveWorkspaceRoot } from "../lib/workspace";
 import { pickRecipeId } from "../lib/recipe-id";
@@ -672,29 +674,14 @@ export async function handleRemoveTeam(
   api: OpenClawPluginApi,
   options: { teamId: string; plan?: boolean; yes?: boolean; includeAmbiguous?: boolean },
 ) {
-  const teamId = String(options.teamId);
+  const teamId = validateRemovalTeamId(options.teamId);
   const workspaceRoot = resolveWorkspaceRoot(api);
-  // Cron jobs live in the gateway-managed subsystem (SQLite since 2026.7.x),
-  // not the legacy ~/.openclaw/cron/jobs.json file. Read/mutate via the CLI.
+  const { workspaceDir: teamDir } = await validateRemovalWorkspace(workspaceRoot, teamId);
+  // Validate recovery metadata before any CLI or configuration mutation.
+  const installedCronIds = await loadRemovalCronProvenance(teamDir);
   const cronJobsPath = "(openclaw cron subsystem)";
   const cfgObj = await loadOpenClawConfig(api);
   const cronStore = await loadCronJobsViaCli(api);
-
-  // IMPORTANT: read cron provenance BEFORE deleting workspace.
-  // Teams/recipes track installed cron jobs via notes/cron-jobs.json.
-  const teamDir = path.resolve(workspaceRoot, "..", `workspace-${teamId}`);
-  const cronMappingPath = path.join(teamDir, "notes", "cron-jobs.json");
-  let installedCronIds: string[] = [];
-  try {
-    const raw = await fs.readFile(cronMappingPath, "utf8");
-    const json = JSON.parse(raw) as { entries?: Record<string, { installedCronId?: unknown; orphaned?: unknown }> };
-    installedCronIds = Object.values(json.entries ?? {})
-      .filter((e) => e && !e.orphaned)
-      .map((e) => String(e.installedCronId ?? "").trim())
-      .filter(Boolean);
-  } catch {
-    installedCronIds = [];
-  }
 
   const plan = await buildRemoveTeamPlan({
     teamId,
@@ -715,7 +702,7 @@ export async function handleRemoveTeam(
     );
     if (!ok) return { ok: false as const, plan, aborted: "user-declined" as const };
   }
-  if (isProtectedTeamId(teamId)) throw new Error("Refusing to remove protected team: " + teamId);
+  await validateRemovalWorkspace(workspaceRoot, teamId, plan.workspaceDir);
   // Remove jobs before config/workspace: retain provenance and agents on failure so retry is safe.
   const removeIds = collectRemoveCronIds(plan, Boolean(options.includeAmbiguous));
   const cronDeletion = await deleteCronJobsViaCli(api, removeIds);

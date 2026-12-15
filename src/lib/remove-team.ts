@@ -2,7 +2,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { readAgents, writeAgents, type AgentsConfigMutable } from "./agents-shape";
-import { fileExists } from "./fs-utils";
 
 export type CronJob = {
   id: string;
@@ -22,6 +21,7 @@ export type CronStore = {
 export type RemoveTeamPlan = {
   teamId: string;
   workspaceDir: string;
+  workspaceRoot?: string;
   openclawConfigPath: string;
   cronJobsPath: string;
   agentsToRemove: string[];
@@ -47,6 +47,62 @@ export function stampTeamId(teamId: string) {
 export function isProtectedTeamId(teamId: string) {
   const t = teamId.trim().toLowerCase();
   return t === "development-team" || t === "main";
+}
+
+/** Reject IDs before discovery or filesystem access. */
+export function validateRemovalTeamId(value: unknown): string {
+  if (typeof value !== "string") throw new Error("teamId must be a lowercase alphanumeric slug");
+  const teamId = value.trim();
+  if (isProtectedTeamId(teamId)) throw new Error("Refusing to remove protected team: " + teamId);
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(teamId)) throw new Error("teamId must be a lowercase alphanumeric slug");
+  return teamId;
+}
+
+/** Team roots must be direct siblings, never symlinks or paths through symlinks. */
+export async function validateRemovalWorkspace(workspaceRoot: string, teamId: string, candidate?: string) {
+  validateRemovalTeamId(teamId);
+  const parent = path.dirname(path.resolve(workspaceRoot));
+  const expected = path.join(parent, "workspace-" + teamId);
+  if (candidate && path.resolve(candidate) !== expected) throw new Error("Team workspace containment check failed");
+  // Reject symlink ancestors (including dangling links) rather than following them.
+  let current = path.parse(expected).root;
+  for (const part of expected.slice(current.length).split(path.sep)) {
+    current = path.join(current, part);
+    try {
+      const stat = await fs.lstat(current);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error("Unsafe team workspace path: " + current);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { workspaceDir: expected, exists: false };
+      throw error;
+    }
+  }
+  return { workspaceDir: expected, exists: true };
+}
+
+/** Only absent provenance is optional; corrupt/inaccessible state must remain recoverable. */
+export async function loadRemovalCronProvenance(teamDir: string): Promise<string[]> {
+  const mapping = path.join(teamDir, "notes", "cron-jobs.json");
+  try {
+    for (const target of [path.join(teamDir, "notes"), mapping]) {
+      if ((await fs.lstat(target)).isSymbolicLink()) throw new Error("Symlink cron provenance is unsafe");
+    }
+    const data: unknown = JSON.parse(await fs.readFile(mapping, "utf8"));
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid cron provenance");
+    const entries = (data as Record<string, unknown>).entries;
+    if (!entries || typeof entries !== "object" || Array.isArray(entries)) throw new Error("Invalid cron provenance entries");
+    const ids: string[] = [];
+    for (const entry of Object.values(entries)) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error("Invalid cron provenance entry");
+      const { installedCronId, orphaned } = entry as Record<string, unknown>;
+      if (orphaned !== undefined && typeof orphaned !== "boolean") throw new Error("Invalid cron provenance orphan flag");
+      if (typeof installedCronId !== "string" || !installedCronId.trim()) throw new Error("Invalid cron provenance job ID");
+      if (!orphaned) ids.push(installedCronId.trim());
+    }
+    return ids;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw new Error("Cannot read cron provenance; preserve workspace and repair provenance before retrying: " + String(error));
+  }
 }
 
 export async function loadCronStore(cronJobsPath: string): Promise<CronStore> {
@@ -210,8 +266,8 @@ export async function buildRemoveTeamPlan(opts: {
   cronStore?: CronStore | null;
   installedCronIds?: string[] | null;
 }) {
-  const teamId = opts.teamId.trim();
-  const workspaceDir = path.resolve(path.join(opts.workspaceRoot, "..", `workspace-${teamId}`));
+  const teamId = validateRemovalTeamId(opts.teamId);
+  const { workspaceDir } = await validateRemovalWorkspace(opts.workspaceRoot, teamId);
 
   const notes: string[] = [];
   if (isProtectedTeamId(teamId)) notes.push(`protected-team:${teamId}`);
@@ -224,6 +280,7 @@ export async function buildRemoveTeamPlan(opts: {
   const plan: RemoveTeamPlan = {
     teamId,
     workspaceDir,
+    workspaceRoot: path.resolve(opts.workspaceRoot),
     openclawConfigPath: opts.openclawConfigPath,
     cronJobsPath: opts.cronJobsPath,
     agentsToRemove,
@@ -250,7 +307,9 @@ export async function executeRemoveTeamPlan(opts: {
   }
 
   // 1) Inspect workspace before making changes
-  const workspaceExists = await fileExists(plan.workspaceDir);
+  validateRemovalTeamId(teamId);
+  if (!plan.workspaceRoot) throw new Error("Removal plan missing trusted workspace root");
+  const { exists: workspaceExists } = await validateRemovalWorkspace(plan.workspaceRoot, teamId, plan.workspaceDir);
 
   // 2) Remove agents from config (works on `agents.entries` and legacy `agents.list`)
   const cfgObj = opts.cfgObj as AgentsConfigMutable;

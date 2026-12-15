@@ -9799,13 +9799,61 @@ async function writeJsonFile(p, data) {
 var import_promises10 = __toESM(require("node:fs/promises"));
 var import_node_path13 = __toESM(require("node:path"));
 init_agents_shape();
-init_fs_utils();
 function stampTeamId(teamId) {
   return `recipes.teamId=${teamId}`;
 }
 function isProtectedTeamId(teamId) {
   const t = teamId.trim().toLowerCase();
   return t === "development-team" || t === "main";
+}
+function validateRemovalTeamId(value) {
+  if (typeof value !== "string") throw new Error("teamId must be a lowercase alphanumeric slug");
+  const teamId = value.trim();
+  if (isProtectedTeamId(teamId)) throw new Error("Refusing to remove protected team: " + teamId);
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(teamId)) throw new Error("teamId must be a lowercase alphanumeric slug");
+  return teamId;
+}
+async function validateRemovalWorkspace(workspaceRoot, teamId, candidate) {
+  validateRemovalTeamId(teamId);
+  const parent = import_node_path13.default.dirname(import_node_path13.default.resolve(workspaceRoot));
+  const expected = import_node_path13.default.join(parent, "workspace-" + teamId);
+  if (candidate && import_node_path13.default.resolve(candidate) !== expected) throw new Error("Team workspace containment check failed");
+  let current = import_node_path13.default.parse(expected).root;
+  for (const part of expected.slice(current.length).split(import_node_path13.default.sep)) {
+    current = import_node_path13.default.join(current, part);
+    try {
+      const stat2 = await import_promises10.default.lstat(current);
+      if (stat2.isSymbolicLink() || !stat2.isDirectory()) throw new Error("Unsafe team workspace path: " + current);
+    } catch (error) {
+      if (error.code === "ENOENT") return { workspaceDir: expected, exists: false };
+      throw error;
+    }
+  }
+  return { workspaceDir: expected, exists: true };
+}
+async function loadRemovalCronProvenance(teamDir) {
+  const mapping = import_node_path13.default.join(teamDir, "notes", "cron-jobs.json");
+  try {
+    for (const target of [import_node_path13.default.join(teamDir, "notes"), mapping]) {
+      if ((await import_promises10.default.lstat(target)).isSymbolicLink()) throw new Error("Symlink cron provenance is unsafe");
+    }
+    const data = JSON.parse(await import_promises10.default.readFile(mapping, "utf8"));
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid cron provenance");
+    const entries = data.entries;
+    if (!entries || typeof entries !== "object" || Array.isArray(entries)) throw new Error("Invalid cron provenance entries");
+    const ids = [];
+    for (const entry of Object.values(entries)) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error("Invalid cron provenance entry");
+      const { installedCronId, orphaned } = entry;
+      if (orphaned !== void 0 && typeof orphaned !== "boolean") throw new Error("Invalid cron provenance orphan flag");
+      if (typeof installedCronId !== "string" || !installedCronId.trim()) throw new Error("Invalid cron provenance job ID");
+      if (!orphaned) ids.push(installedCronId.trim());
+    }
+    return ids;
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw new Error("Cannot read cron provenance; preserve workspace and repair provenance before retrying: " + String(error));
+  }
 }
 async function loadCronJobsViaCli(api) {
   const result = await api.runtime.system.runCommandWithTimeout(
@@ -9886,8 +9934,8 @@ function planCronJobRemovals(jobs, teamId, opts) {
   return { exact, ambiguous };
 }
 async function buildRemoveTeamPlan(opts) {
-  const teamId = opts.teamId.trim();
-  const workspaceDir = import_node_path13.default.resolve(import_node_path13.default.join(opts.workspaceRoot, "..", `workspace-${teamId}`));
+  const teamId = validateRemovalTeamId(opts.teamId);
+  const { workspaceDir } = await validateRemovalWorkspace(opts.workspaceRoot, teamId);
   const notes = [];
   if (isProtectedTeamId(teamId)) notes.push(`protected-team:${teamId}`);
   const agentsToRemove = findAgentsToRemove(opts.cfgObj, teamId);
@@ -9896,6 +9944,7 @@ async function buildRemoveTeamPlan(opts) {
   const plan = {
     teamId,
     workspaceDir,
+    workspaceRoot: import_node_path13.default.resolve(opts.workspaceRoot),
     openclawConfigPath: opts.openclawConfigPath,
     cronJobsPath: opts.cronJobsPath,
     agentsToRemove,
@@ -9911,7 +9960,9 @@ async function executeRemoveTeamPlan(opts) {
   if (isProtectedTeamId(teamId)) {
     throw new Error(`Refusing to remove protected team: ${teamId}`);
   }
-  const workspaceExists = await fileExists(plan.workspaceDir);
+  validateRemovalTeamId(teamId);
+  if (!plan.workspaceRoot) throw new Error("Removal plan missing trusted workspace root");
+  const { exists: workspaceExists } = await validateRemovalWorkspace(plan.workspaceRoot, teamId, plan.workspaceDir);
   const cfgObj = opts.cfgObj;
   const existing = readAgents(cfgObj);
   const before = existing.length;
@@ -11156,21 +11207,13 @@ async function executeMigrateTeamPlan(api, plan) {
   return { ok: true, migrated: plan.teamId, destTeamDir: dest.teamDir, agentIds: plan.agentIds };
 }
 async function handleRemoveTeam(api, options) {
-  const teamId = String(options.teamId);
+  const teamId = validateRemovalTeamId(options.teamId);
   const workspaceRoot = resolveWorkspaceRoot(api);
+  const { workspaceDir: teamDir } = await validateRemovalWorkspace(workspaceRoot, teamId);
+  const installedCronIds = await loadRemovalCronProvenance(teamDir);
   const cronJobsPath = "(openclaw cron subsystem)";
   const cfgObj = await loadOpenClawConfig(api);
   const cronStore = await loadCronJobsViaCli(api);
-  const teamDir = import_node_path18.default.resolve(workspaceRoot, "..", `workspace-${teamId}`);
-  const cronMappingPath = import_node_path18.default.join(teamDir, "notes", "cron-jobs.json");
-  let installedCronIds = [];
-  try {
-    const raw = await import_promises11.default.readFile(cronMappingPath, "utf8");
-    const json = JSON.parse(raw);
-    installedCronIds = Object.values(json.entries ?? {}).filter((e) => e && !e.orphaned).map((e) => String(e.installedCronId ?? "").trim()).filter(Boolean);
-  } catch {
-    installedCronIds = [];
-  }
   const plan = await buildRemoveTeamPlan({
     teamId,
     workspaceRoot,
@@ -11190,7 +11233,7 @@ async function handleRemoveTeam(api, options) {
     );
     if (!ok) return { ok: false, plan, aborted: "user-declined" };
   }
-  if (isProtectedTeamId(teamId)) throw new Error("Refusing to remove protected team: " + teamId);
+  await validateRemovalWorkspace(workspaceRoot, teamId, plan.workspaceDir);
   const removeIds = collectRemoveCronIds(plan, Boolean(options.includeAmbiguous));
   const cronDeletion = await deleteCronJobsViaCli(api, removeIds);
   if (cronDeletion.failed.length) {
