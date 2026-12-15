@@ -10,10 +10,11 @@ const root = process.cwd();
 const source = JSON.parse(readFileSync('package.json', 'utf8'));
 let archive = process.argv[2];
 if (!archive) {
-  const output = execFileSync('npm', ['pack', '--json', '--silent'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
-  const start = output.lastIndexOf(String.fromCharCode(10) + '[');
-  const payload = JSON.parse(start >= 0 ? output.slice(start + 1) : output.slice(output.indexOf('[')));
-  archive = payload[0].filename;
+  const output = execFileSync('npm', ['pack', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+  // npm versions differ in lifecycle-output ordering; do not parse those logs.
+  // A fresh checkout contains no old tgz, and npm's canonical filename is stable.
+  archive = source.name.replace(/^@/, '').replaceAll('/', '-') + '-' + source.version + '.tgz';
+  if (!output.includes(archive)) throw new Error('npm pack did not report expected archive');
 }
 archive = path.resolve(archive);
 const entries = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).trim().split(String.fromCharCode(10));
