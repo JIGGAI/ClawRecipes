@@ -39,6 +39,8 @@ jobs:
         run: |
           node --version
           npm --version
+          node --test scripts/publish-identity-regressions.mjs
+          node scripts/publish-identity.mjs
           node -e 'const v=require("child_process").execSync("npm --version",{encoding:"utf8"}).trim().split(".").map(Number); if(v[0]<11 || (v[0]===11 && (v[1]<5 || (v[1]===5 && v[2]<1)))) throw Error("npm >=11.5.1 required")'
           test -n "$RELEASE_VERSION"
           node scripts/check-openclaw-plugin-version.mjs
@@ -60,4 +62,4 @@ jobs:
           mapfile -t archives < <(find . -maxdepth 1 -name '*.tgz' -type f)
           test "${#archives[@]}" -eq 1
           node scripts/verify-runtime-package.mjs "${archives[0]}"
-          npm publish "${archives[0]}" --access public --provenance --ignore-scripts
+          npm publish "${archives[0]}" --access public --provenance --ignore-scripts --loglevel http
