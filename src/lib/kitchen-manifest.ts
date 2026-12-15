@@ -143,6 +143,9 @@ function readAgentManifestEntries(cfgObj: AgentsConfigMutable): AgentManifestEnt
 }
 
 export async function generateKitchenManifest(opts: GenerateManifestOptions): Promise<KitchenManifest> {
+  // Timestamp the beginning of the snapshot, not its publication. A concurrent
+  // config write must make this snapshot stale even if generation finishes later.
+  const generatedAt = new Date().toISOString();
   const { api } = opts;
   const outputPath = opts.outputPath ?? defaultManifestPath();
 
@@ -192,7 +195,9 @@ export async function generateKitchenManifest(opts: GenerateManifestOptions): Pr
   // Read agents directly from config (avoids subprocess which can silently fail)
   let agents: AgentManifestEntry[] = [];
   try {
-    agents = readAgentManifestEntries(api.config as AgentsConfigMutable);
+    const runtime = api.runtime as { config?: { current?: () => unknown } } | undefined;
+    const currentConfig = runtime?.config?.current?.() ?? api.config;
+    agents = readAgentManifestEntries(currentConfig as AgentsConfigMutable);
   } catch { /* best-effort */ }
 
   // Read recipes from filesystem (avoids subprocess which can silently fail)
@@ -219,7 +224,7 @@ export async function generateKitchenManifest(opts: GenerateManifestOptions): Pr
 
   const manifest: KitchenManifest = {
     version: 1,
-    generatedAt: new Date().toISOString(),
+    generatedAt,
     teams,
     agents,
     recipes,

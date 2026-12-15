@@ -1221,7 +1221,8 @@ var init_agents_shape = __esm({
 // src/lib/config.ts
 var config_exports = {};
 __export(config_exports, {
-  getRecipesConfig: () => getRecipesConfig
+  getRecipesConfig: () => getRecipesConfig,
+  parseCronInstallation: () => parseCronInstallation
 });
 function extractPluginRecipesConfig(config) {
   return config?.plugins?.entries?.["recipes"]?.config ?? config?.plugins?.entries?.recipes?.config ?? {};
@@ -1237,6 +1238,11 @@ function getRecipesConfig(config) {
     confirmAutoInstall: cfg.confirmAutoInstall ?? DEFAULT_RECIPES_CONFIG.confirmAutoInstall,
     cronInstallation: cfg.cronInstallation ?? DEFAULT_RECIPES_CONFIG.cronInstallation
   };
+}
+function parseCronInstallation(value) {
+  if (value === void 0) return void 0;
+  if (value === "off" || value === "prompt" || value === "on") return value;
+  throw new Error("--cron-installation must be off, prompt, or on");
 }
 var DEFAULT_RECIPES_CONFIG;
 var init_config = __esm({
@@ -1855,6 +1861,8 @@ var require_Alias = __commonJS({
        * instance of the `source` anchor before this node.
        */
       resolve(doc, ctx) {
+        if (ctx?.maxAliasCount === 0)
+          throw new ReferenceError("Alias resolution is disabled");
         let nodes;
         if (ctx?.aliasResolveCache) {
           nodes = ctx.aliasResolveCache;
@@ -1876,36 +1884,38 @@ var require_Alias = __commonJS({
           if (node.anchor === this.source)
             found = node;
         }
+        if (found && ctx) {
+          const { anchors: anchors2, doc: doc2, maxAliasCount } = ctx;
+          let data = anchors2.get(found);
+          if (!data) {
+            toJS.toJS(found, null, ctx);
+            data = anchors2.get(found);
+          }
+          if (data?.res === void 0) {
+            const msg = "This should not happen: Alias anchor was not resolved?";
+            throw new ReferenceError(msg);
+          }
+          if (maxAliasCount >= 0) {
+            data.count += 1;
+            if (data.aliasCount === 0)
+              data.aliasCount = getAliasCount(doc2, found, anchors2);
+            if (data.count * data.aliasCount > maxAliasCount) {
+              const msg = "Excessive alias count indicates a resource exhaustion attack";
+              throw new ReferenceError(msg);
+            }
+          }
+        }
         return found;
       }
       toJSON(_arg, ctx) {
         if (!ctx)
           return { source: this.source };
-        const { anchors: anchors2, doc, maxAliasCount } = ctx;
-        const source = this.resolve(doc, ctx);
+        const source = this.resolve(ctx.doc, ctx);
         if (!source) {
           const msg = `Unresolved alias (the anchor must be set before the alias): ${this.source}`;
           throw new ReferenceError(msg);
         }
-        let data = anchors2.get(source);
-        if (!data) {
-          toJS.toJS(source, null, ctx);
-          data = anchors2.get(source);
-        }
-        if (data?.res === void 0) {
-          const msg = "This should not happen: Alias anchor was not resolved?";
-          throw new ReferenceError(msg);
-        }
-        if (maxAliasCount >= 0) {
-          data.count += 1;
-          if (data.aliasCount === 0)
-            data.aliasCount = getAliasCount(doc, source, anchors2);
-          if (data.count * data.aliasCount > maxAliasCount) {
-            const msg = "Excessive alias count indicates a resource exhaustion attack";
-            throw new ReferenceError(msg);
-          }
-        }
-        return data.res;
+        return ctx.anchors.get(source).res;
       }
       toString(ctx, _onComment, _onChompKeep) {
         const src = `*${this.source}`;
@@ -2654,6 +2664,7 @@ var require_stringify2 = __commonJS({
         nullStr: "null",
         simpleKeys: false,
         singleQuote: null,
+        trailingComma: false,
         trueStr: "true",
         verifyAliasOrder: true
       }, doc.schema.toStringOptions, options);
@@ -2926,18 +2937,18 @@ var require_merge = __commonJS({
     };
     var isMergeKey = (ctx, key) => (merge.identify(key) || identity.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge.tag && tag.default);
     function addMergeToJSMap(ctx, map, value) {
-      value = ctx && identity.isAlias(value) ? value.resolve(ctx.doc) : value;
-      if (identity.isSeq(value))
-        for (const it of value.items)
+      const source = resolveAliasValue(ctx, value);
+      if (identity.isSeq(source))
+        for (const it of source.items)
           mergeValue(ctx, map, it);
-      else if (Array.isArray(value))
-        for (const it of value)
+      else if (Array.isArray(source))
+        for (const it of source)
           mergeValue(ctx, map, it);
       else
-        mergeValue(ctx, map, value);
+        mergeValue(ctx, map, source);
     }
     function mergeValue(ctx, map, value) {
-      const source = ctx && identity.isAlias(value) ? value.resolve(ctx.doc) : value;
+      const source = resolveAliasValue(ctx, value);
       if (!identity.isMap(source))
         throw new Error("Merge sources must be maps or map aliases");
       const srcMap = source.toJSON(null, ctx, Map);
@@ -2957,6 +2968,9 @@ var require_merge = __commonJS({
         }
       }
       return map;
+    }
+    function resolveAliasValue(ctx, value) {
+      return ctx && identity.isAlias(value) ? value.resolve(ctx.doc, ctx) : value;
     }
     exports2.addMergeToJSMap = addMergeToJSMap;
     exports2.isMergeKey = isMergeKey;
@@ -3171,12 +3185,19 @@ ${indent}${line}` : "\n";
         if (comment)
           reqNewline = true;
         let str = stringify.stringify(item, itemCtx, () => comment = null);
-        if (i < items.length - 1)
+        reqNewline || (reqNewline = lines.length > linesAtValue || str.includes("\n"));
+        if (i < items.length - 1) {
           str += ",";
+        } else if (ctx.options.trailingComma) {
+          if (ctx.options.lineWidth > 0) {
+            reqNewline || (reqNewline = lines.reduce((sum, line) => sum + line.length + 2, 2) + (str.length + 2) > ctx.options.lineWidth);
+          }
+          if (reqNewline) {
+            str += ",";
+          }
+        }
         if (comment)
           str += stringifyComment.lineComment(str, itemIndent, commentString(comment));
-        if (!reqNewline && (lines.length > linesAtValue || str.includes("\n")))
-          reqNewline = true;
         lines.push(str);
         linesAtValue = lines.length;
       }
@@ -3588,7 +3609,7 @@ var require_stringifyNumber = __commonJS({
       if (!isFinite(num))
         return isNaN(num) ? ".nan" : num < 0 ? "-.inf" : ".inf";
       let n = Object.is(value, -0) ? "-0" : JSON.stringify(value);
-      if (!format && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^\d/.test(n)) {
+      if (!format && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
         let i = n.indexOf(".");
         if (i < 0) {
           i = n.length;
@@ -5896,37 +5917,38 @@ var require_resolve_flow_scalar = __commonJS({
       }
       if (badChar)
         onError(0, "BAD_SCALAR_START", `Plain value cannot start with ${badChar}`);
-      return foldLines(source);
+      return unfoldLines(source);
     }
     function singleQuotedValue(source, onError) {
       if (source[source.length - 1] !== "'" || source.length === 1)
         onError(source.length, "MISSING_CHAR", "Missing closing 'quote");
-      return foldLines(source.slice(1, -1)).replace(/''/g, "'");
+      return unfoldLines(source.slice(1, -1)).replace(/''/g, "'");
     }
-    function foldLines(source) {
-      let first, line;
-      try {
-        first = new RegExp("(.*?)(?<![ 	])[ 	]*\r?\n", "sy");
-        line = new RegExp("[ 	]*(.*?)(?:(?<![ 	])[ 	]*)?\r?\n", "sy");
-      } catch {
-        first = /(.*?)[ \t]*\r?\n/sy;
-        line = /[ \t]*(.*?)[ \t]*\r?\n/sy;
-      }
-      let match = first.exec(source);
+    function unfoldLines(source) {
+      const line = /(.*?)\r?\n/sy;
+      let match = line.exec(source);
       if (!match)
         return source;
-      let res = match[1];
+      let trimEnd, trimBoth;
+      try {
+        trimEnd = new RegExp("(?<![ 	])[ 	]+$");
+        trimBoth = new RegExp("^[ 	]+|(?<![ 	])[ 	]+$", "g");
+      } catch {
+        trimEnd = /[ \t]+$/;
+        trimBoth = /^[ \t]+|[ \t]+$/g;
+      }
+      let res = match[1].replace(trimEnd, "");
       let sep = " ";
-      let pos = first.lastIndex;
-      line.lastIndex = pos;
+      let pos = line.lastIndex;
       while (match = line.exec(source)) {
-        if (match[1] === "") {
+        const lm = match[1].replace(trimBoth, "");
+        if (lm === "") {
           if (sep === "\n")
             res += sep;
           else
             sep = "\n";
         } else {
-          res += sep + match[1];
+          res += sep + lm;
           sep = " ";
         }
         pos = line.lastIndex;
@@ -5960,7 +5982,7 @@ var require_resolve_flow_scalar = __commonJS({
             while (next === " " || next === "	")
               next = source[++i + 1];
           } else if (next === "x" || next === "u" || next === "U") {
-            const length = { x: 2, u: 4, U: 8 }[next];
+            const length = next === "x" ? 2 : next === "u" ? 4 : 8;
             res += parseCharCode(source, i + 1, length, onError);
             i += length;
           } else {
@@ -6035,12 +6057,13 @@ var require_resolve_flow_scalar = __commonJS({
       const cc = source.substr(offset, length);
       const ok = cc.length === length && /^[0-9a-fA-F]+$/.test(cc);
       const code = ok ? parseInt(cc, 16) : NaN;
-      if (isNaN(code)) {
+      try {
+        return String.fromCodePoint(code);
+      } catch {
         const raw = source.substr(offset - 2, length + 2);
         onError(offset - 2, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
         return raw;
       }
-      return String.fromCodePoint(code);
     }
     exports2.resolveFlowScalar = resolveFlowScalar;
   }
@@ -6190,17 +6213,22 @@ var require_compose_node = __commonJS({
         case "block-map":
         case "block-seq":
         case "flow-collection":
-          node = composeCollection.composeCollection(CN, ctx, token, props, onError);
-          if (anchor)
-            node.anchor = anchor.source.substring(1);
+          try {
+            node = composeCollection.composeCollection(CN, ctx, token, props, onError);
+            if (anchor)
+              node.anchor = anchor.source.substring(1);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            onError(token, "RESOURCE_EXHAUSTION", message);
+          }
           break;
         default: {
           const message = token.type === "error" ? token.message : `Unsupported token (type: ${token.type})`;
           onError(token, "UNEXPECTED_TOKEN", message);
-          node = composeEmptyNode(ctx, token.offset, void 0, null, props, onError);
           isSrcToken = false;
         }
       }
+      node ?? (node = composeEmptyNode(ctx, token.offset, void 0, null, props, onError));
       if (anchor && node.anchor === "")
         onError(anchor, "BAD_ALIAS", "Anchor cannot be an empty string");
       if (atKey && ctx.options.stringKeys && (!identity.isScalar(node) || typeof node.value !== "string" || node.tag && node.tag !== "tag:yaml.org,2002:str")) {
@@ -6385,8 +6413,10 @@ ${cb}` : comment;
           }
         }
         if (afterDoc) {
-          Array.prototype.push.apply(doc.errors, this.errors);
-          Array.prototype.push.apply(doc.warnings, this.warnings);
+          for (let i = 0; i < this.errors.length; ++i)
+            doc.errors.push(this.errors[i]);
+          for (let i = 0; i < this.warnings.length; ++i)
+            doc.warnings.push(this.warnings[i]);
         } else {
           doc.errors = this.errors;
           doc.warnings = this.warnings;
@@ -7119,7 +7149,7 @@ var require_lexer = __commonJS({
           const n = (yield* this.pushCount(1)) + (yield* this.pushSpaces(true));
           this.indentNext = this.indentValue + 1;
           this.indentValue += n;
-          return yield* this.parseBlockStart();
+          return "block-start";
         }
         return "doc";
       }
@@ -7418,28 +7448,38 @@ var require_lexer = __commonJS({
         return 0;
       }
       *pushIndicators() {
-        switch (this.charAt(0)) {
-          case "!":
-            return (yield* this.pushTag()) + (yield* this.pushSpaces(true)) + (yield* this.pushIndicators());
-          case "&":
-            return (yield* this.pushUntil(isNotAnchorChar)) + (yield* this.pushSpaces(true)) + (yield* this.pushIndicators());
-          case "-":
-          // this is an error
-          case "?":
-          // this is an error outside flow collections
-          case ":": {
-            const inFlow = this.flowLevel > 0;
-            const ch1 = this.charAt(1);
-            if (isEmpty(ch1) || inFlow && flowIndicatorChars.has(ch1)) {
-              if (!inFlow)
-                this.indentNext = this.indentValue + 1;
-              else if (this.flowKey)
-                this.flowKey = false;
-              return (yield* this.pushCount(1)) + (yield* this.pushSpaces(true)) + (yield* this.pushIndicators());
+        let n = 0;
+        loop: while (true) {
+          switch (this.charAt(0)) {
+            case "!":
+              n += yield* this.pushTag();
+              n += yield* this.pushSpaces(true);
+              continue loop;
+            case "&":
+              n += yield* this.pushUntil(isNotAnchorChar);
+              n += yield* this.pushSpaces(true);
+              continue loop;
+            case "-":
+            // this is an error
+            case "?":
+            // this is an error outside flow collections
+            case ":": {
+              const inFlow = this.flowLevel > 0;
+              const ch1 = this.charAt(1);
+              if (isEmpty(ch1) || inFlow && flowIndicatorChars.has(ch1)) {
+                if (!inFlow)
+                  this.indentNext = this.indentValue + 1;
+                else if (this.flowKey)
+                  this.flowKey = false;
+                n += yield* this.pushCount(1);
+                n += yield* this.pushSpaces(true);
+                continue loop;
+              }
             }
           }
+          break loop;
         }
-        return 0;
+        return n;
       }
       *pushTag() {
         if (this.charAt(1) === "<") {
@@ -7598,6 +7638,13 @@ var require_parser = __commonJS({
       }
       return prev.splice(i, prev.length);
     }
+    function arrayPushArray(target, source) {
+      if (source.length < 1e5)
+        Array.prototype.push.apply(target, source);
+      else
+        for (let i = 0; i < source.length; ++i)
+          target.push(source[i]);
+    }
     function fixFlowSeqItems(fc) {
       if (fc.start.type === "flow-seq-start") {
         for (const it of fc.items) {
@@ -7607,11 +7654,11 @@ var require_parser = __commonJS({
             delete it.key;
             if (isFlowToken(it.value)) {
               if (it.value.end)
-                Array.prototype.push.apply(it.value.end, it.sep);
+                arrayPushArray(it.value.end, it.sep);
               else
                 it.value.end = it.sep;
             } else
-              Array.prototype.push.apply(it.start, it.sep);
+              arrayPushArray(it.start, it.sep);
             delete it.sep;
           }
         }
@@ -7966,7 +8013,7 @@ var require_parser = __commonJS({
                 const prev = map.items[map.items.length - 2];
                 const end = prev?.value?.end;
                 if (Array.isArray(end)) {
-                  Array.prototype.push.apply(end, it.start);
+                  arrayPushArray(end, it.start);
                   end.push(this.sourceToken);
                   map.items.pop();
                   return;
@@ -8154,7 +8201,7 @@ var require_parser = __commonJS({
                 const prev = seq.items[seq.items.length - 2];
                 const end = prev?.value?.end;
                 if (Array.isArray(end)) {
-                  Array.prototype.push.apply(end, it.start);
+                  arrayPushArray(end, it.start);
                   end.push(this.sourceToken);
                   seq.items.pop();
                   return;
@@ -8799,6 +8846,7 @@ function readAgentManifestEntries(cfgObj) {
   }).filter((a) => a.id);
 }
 async function generateKitchenManifest(opts) {
+  const generatedAt = (/* @__PURE__ */ new Date()).toISOString();
   const { api } = opts;
   const outputPath = opts.outputPath ?? defaultManifestPath();
   let dirEntries;
@@ -8839,7 +8887,9 @@ async function generateKitchenManifest(opts) {
   }
   let agents = [];
   try {
-    agents = readAgentManifestEntries(api.config);
+    const runtime = api.runtime;
+    const currentConfig = runtime?.config?.current?.() ?? api.config;
+    agents = readAgentManifestEntries(currentConfig);
   } catch {
   }
   const recipes = [];
@@ -8865,7 +8915,7 @@ async function generateKitchenManifest(opts) {
   }
   const manifest = {
     version: 1,
-    generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    generatedAt,
     teams,
     agents,
     recipes
@@ -8983,7 +9033,8 @@ async function loadOpenClawConfig(api) {
 }
 async function writeOpenClawConfig(api, cfgObj) {
   const runtime = api.runtime;
-  await runtime.config?.replaceConfigFile?.({
+  if (!runtime.config?.replaceConfigFile) throw new Error("Config writer unavailable: api.runtime.config.replaceConfigFile");
+  await runtime.config.replaceConfigFile({
     nextConfig: cfgObj,
     afterWrite: { mode: "auto" }
   });
@@ -9763,6 +9814,7 @@ ${requestText}
 }
 
 // src/handlers/team.ts
+init_config();
 var import_node_path18 = __toESM(require("node:path"));
 var import_promises11 = __toESM(require("node:fs/promises"));
 init_fs_utils();
@@ -9788,13 +9840,61 @@ async function writeJsonFile(p, data) {
 var import_promises10 = __toESM(require("node:fs/promises"));
 var import_node_path13 = __toESM(require("node:path"));
 init_agents_shape();
-init_fs_utils();
 function stampTeamId(teamId) {
   return `recipes.teamId=${teamId}`;
 }
 function isProtectedTeamId(teamId) {
   const t = teamId.trim().toLowerCase();
   return t === "development-team" || t === "main";
+}
+function validateRemovalTeamId(value) {
+  if (typeof value !== "string") throw new Error("teamId must be a lowercase alphanumeric slug");
+  const teamId = value.trim();
+  if (isProtectedTeamId(teamId)) throw new Error("Refusing to remove protected team: " + teamId);
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(teamId)) throw new Error("teamId must be a lowercase alphanumeric slug");
+  return teamId;
+}
+async function validateRemovalWorkspace(workspaceRoot, teamId, candidate) {
+  validateRemovalTeamId(teamId);
+  const parent = import_node_path13.default.dirname(import_node_path13.default.resolve(workspaceRoot));
+  const expected = import_node_path13.default.join(parent, "workspace-" + teamId);
+  if (candidate && import_node_path13.default.resolve(candidate) !== expected) throw new Error("Team workspace containment check failed");
+  let current = import_node_path13.default.parse(expected).root;
+  for (const part of expected.slice(current.length).split(import_node_path13.default.sep)) {
+    current = import_node_path13.default.join(current, part);
+    try {
+      const stat2 = await import_promises10.default.lstat(current);
+      if (stat2.isSymbolicLink() || !stat2.isDirectory()) throw new Error("Unsafe team workspace path: " + current);
+    } catch (error) {
+      if (error.code === "ENOENT") return { workspaceDir: expected, exists: false };
+      throw error;
+    }
+  }
+  return { workspaceDir: expected, exists: true };
+}
+async function loadRemovalCronProvenance(teamDir) {
+  const mapping = import_node_path13.default.join(teamDir, "notes", "cron-jobs.json");
+  try {
+    for (const target of [import_node_path13.default.join(teamDir, "notes"), mapping]) {
+      if ((await import_promises10.default.lstat(target)).isSymbolicLink()) throw new Error("Symlink cron provenance is unsafe");
+    }
+    const data = JSON.parse(await import_promises10.default.readFile(mapping, "utf8"));
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid cron provenance");
+    const entries = data.entries;
+    if (!entries || typeof entries !== "object" || Array.isArray(entries)) throw new Error("Invalid cron provenance entries");
+    const ids = [];
+    for (const entry of Object.values(entries)) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error("Invalid cron provenance entry");
+      const { installedCronId, orphaned } = entry;
+      if (orphaned !== void 0 && typeof orphaned !== "boolean") throw new Error("Invalid cron provenance orphan flag");
+      if (typeof installedCronId !== "string" || !installedCronId.trim()) throw new Error("Invalid cron provenance job ID");
+      if (!orphaned) ids.push(installedCronId.trim());
+    }
+    return ids;
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw new Error("Cannot read cron provenance; preserve workspace and repair provenance before retrying: " + String(error));
+  }
 }
 async function loadCronJobsViaCli(api) {
   const result = await api.runtime.system.runCommandWithTimeout(
@@ -9805,7 +9905,8 @@ async function loadCronJobsViaCli(api) {
     throw new Error(`openclaw cron list failed (code=${result.code}): ${result.stderr || result.stdout}`);
   }
   const parsed = JSON.parse(result.stdout || "{}");
-  const rows = Array.isArray(parsed.jobs) ? parsed.jobs : [];
+  if (!Array.isArray(parsed.jobs)) throw new Error("Invalid openclaw cron list response: missing jobs array");
+  const rows = parsed.jobs;
   const jobs = rows.map((row) => {
     const payload = row.payload ?? {};
     return {
@@ -9847,8 +9948,7 @@ async function deleteCronJobsViaCli(api, ids) {
   return { removed, failed };
 }
 function findAgentsToRemove(cfgObj, teamId) {
-  const list = cfgObj?.agents?.list;
-  if (!Array.isArray(list)) return [];
+  const list = readAgents(cfgObj);
   const prefix = `${teamId}-`;
   return list.map((a) => String(a?.id ?? "")).filter((id) => id && id.startsWith(prefix));
 }
@@ -9864,7 +9964,7 @@ function planCronJobRemovals(jobs, teamId, opts) {
       exact.push({ id: j.id, name: j.name });
       continue;
     }
-    if (msg.includes(stamp)) {
+    if (msg.split(/\s+/).includes(stamp)) {
       exact.push({ id: j.id, name: j.name });
       continue;
     }
@@ -9875,8 +9975,8 @@ function planCronJobRemovals(jobs, teamId, opts) {
   return { exact, ambiguous };
 }
 async function buildRemoveTeamPlan(opts) {
-  const teamId = opts.teamId.trim();
-  const workspaceDir = import_node_path13.default.resolve(import_node_path13.default.join(opts.workspaceRoot, "..", `workspace-${teamId}`));
+  const teamId = validateRemovalTeamId(opts.teamId);
+  const { workspaceDir } = await validateRemovalWorkspace(opts.workspaceRoot, teamId);
   const notes = [];
   if (isProtectedTeamId(teamId)) notes.push(`protected-team:${teamId}`);
   const agentsToRemove = findAgentsToRemove(opts.cfgObj, teamId);
@@ -9885,6 +9985,7 @@ async function buildRemoveTeamPlan(opts) {
   const plan = {
     teamId,
     workspaceDir,
+    workspaceRoot: import_node_path13.default.resolve(opts.workspaceRoot),
     openclawConfigPath: opts.openclawConfigPath,
     cronJobsPath: opts.cronJobsPath,
     agentsToRemove,
@@ -9900,10 +10001,9 @@ async function executeRemoveTeamPlan(opts) {
   if (isProtectedTeamId(teamId)) {
     throw new Error(`Refusing to remove protected team: ${teamId}`);
   }
-  const workspaceExists = await fileExists(plan.workspaceDir);
-  if (workspaceExists) {
-    await import_promises10.default.rm(plan.workspaceDir, { recursive: true, force: true });
-  }
+  validateRemovalTeamId(teamId);
+  if (!plan.workspaceRoot) throw new Error("Removal plan missing trusted workspace root");
+  const { exists: workspaceExists } = await validateRemovalWorkspace(plan.workspaceRoot, teamId, plan.workspaceDir);
   const cfgObj = opts.cfgObj;
   const existing = readAgents(cfgObj);
   const before = existing.length;
@@ -9911,6 +10011,8 @@ async function executeRemoveTeamPlan(opts) {
   const kept = existing.filter((a) => !remove.has(String(a?.id ?? "")));
   if (kept.length !== before) writeAgents(cfgObj, kept);
   const after = kept.length;
+  if (kept.length !== before && opts.persistConfig) await opts.persistConfig(cfgObj);
+  if (workspaceExists) await import_promises10.default.rm(plan.workspaceDir, { recursive: true, force: true });
   const exactIds = new Set(plan.cronJobsExact.map((j) => j.id));
   const ambiguousIds = new Set(plan.cronJobsAmbiguous.map((j) => j.id));
   const removeIds = /* @__PURE__ */ new Set([...exactIds]);
@@ -10014,6 +10116,7 @@ async function recipeIdTakenForTeam(recipesDir, id) {
 }
 
 // src/handlers/scaffold.ts
+init_config();
 var import_node_path17 = __toESM(require("node:path"));
 init_fs_utils();
 
@@ -10148,7 +10251,8 @@ async function cronList(api) {
     throw new Error(`openclaw cron list failed (code=${result.code}): ${result.stderr || result.stdout}`);
   }
   const parsed = JSON.parse(result.stdout || "{}");
-  return { jobs: parsed.jobs ?? [] };
+  if (!Array.isArray(parsed.jobs)) throw new Error("Invalid openclaw cron list response: missing jobs array");
+  return { jobs: parsed.jobs };
 }
 function isCronToolUnavailableError(err) {
   const msg = err instanceof Error ? err.message : String(err);
@@ -10339,6 +10443,7 @@ async function reconcileDesiredCronJobs(opts) {
   };
   for (const j of opts.desired) {
     await reconcileOneCronJob(ctx, j, opts.userOptIn, opts.enableInstalled);
+    await writeJsonFile(import_node_path16.default.join(opts.scope.stateDir, "notes", "cron-jobs.json"), opts.state);
   }
 }
 async function reconcileRecipeCronJobs(opts) {
@@ -10460,6 +10565,7 @@ async function scaffoldAgentFromRecipe(api, recipe, opts) {
   };
 }
 async function handleScaffold(api, options) {
+  const cronInstallation = parseCronInstallation(options.cronInstallation);
   const validation = await validateRecipeAndSkills(api, options.recipeId, "agent");
   if (!validation.ok) {
     return {
@@ -10507,7 +10613,7 @@ async function handleScaffold(api, options) {
     api,
     recipe,
     scope: { kind: "agent", agentId, recipeId: recipe.id, stateDir: resolvedWorkspaceRoot },
-    cronInstallation: cfg.cronInstallation
+    cronInstallation: cronInstallation ?? cfg.cronInstallation
   });
   return { ok: true, ...result, cron };
 }
@@ -10967,6 +11073,7 @@ function buildHeartbeatCronJobsFromTeamRecipe(opts) {
   return { cronJobs, enabledRoles, note: "defaults" };
 }
 async function handleScaffoldTeam(api, options) {
+  const cronInstallation = parseCronInstallation(options.cronInstallation);
   const validation = await validateRecipeAndSkills(api, options.recipeId, "team");
   if (!validation.ok) {
     return {
@@ -11036,7 +11143,7 @@ async function handleScaffoldTeam(api, options) {
     api,
     recipe: recipeForCron,
     scope: { kind: "team", teamId, recipeId: recipe.id, stateDir: teamDir },
-    cronInstallation: cfg.cronInstallation
+    cronInstallation: cronInstallation ?? cfg.cronInstallation
   });
   scheduleManifestRegeneration(api);
   return {
@@ -11141,21 +11248,13 @@ async function executeMigrateTeamPlan(api, plan) {
   return { ok: true, migrated: plan.teamId, destTeamDir: dest.teamDir, agentIds: plan.agentIds };
 }
 async function handleRemoveTeam(api, options) {
-  const teamId = String(options.teamId);
+  const teamId = validateRemovalTeamId(options.teamId);
   const workspaceRoot = resolveWorkspaceRoot(api);
+  const { workspaceDir: teamDir } = await validateRemovalWorkspace(workspaceRoot, teamId);
+  const installedCronIds = await loadRemovalCronProvenance(teamDir);
   const cronJobsPath = "(openclaw cron subsystem)";
   const cfgObj = await loadOpenClawConfig(api);
   const cronStore = await loadCronJobsViaCli(api);
-  const teamDir = import_node_path18.default.resolve(workspaceRoot, "..", `workspace-${teamId}`);
-  const cronMappingPath = import_node_path18.default.join(teamDir, "notes", "cron-jobs.json");
-  let installedCronIds = [];
-  try {
-    const raw = await import_promises11.default.readFile(cronMappingPath, "utf8");
-    const json = JSON.parse(raw);
-    installedCronIds = Object.values(json.entries ?? {}).filter((e) => e && !e.orphaned).map((e) => String(e.installedCronId ?? "").trim()).filter(Boolean);
-  } catch {
-    installedCronIds = [];
-  }
   const plan = await buildRemoveTeamPlan({
     teamId,
     workspaceRoot,
@@ -11175,21 +11274,20 @@ async function handleRemoveTeam(api, options) {
     );
     if (!ok) return { ok: false, plan, aborted: "user-declined" };
   }
+  await validateRemovalWorkspace(workspaceRoot, teamId, plan.workspaceDir);
+  const removeIds = collectRemoveCronIds(plan, Boolean(options.includeAmbiguous));
+  const cronDeletion = await deleteCronJobsViaCli(api, removeIds);
+  if (cronDeletion.failed.length) {
+    return { ok: false, plan, aborted: "cron-delete-failed", cronDeletion };
+  }
   const result = await executeRemoveTeamPlan({
     plan,
     includeAmbiguous: Boolean(options.includeAmbiguous),
     cfgObj,
-    cronStore
+    cronStore,
+    persistConfig: (config) => writeOpenClawConfig(api, config)
   });
-  await writeOpenClawConfig(api, cfgObj);
-  const removeIds = collectRemoveCronIds(plan, Boolean(options.includeAmbiguous));
-  const cronDeletion = await deleteCronJobsViaCli(api, removeIds);
   result.removed.cronJobsRemoved = cronDeletion.removed;
-  if (cronDeletion.failed.length > 0) {
-    result.plan.notes.push(
-      `cron-delete-failed: ${cronDeletion.failed.map((f) => `${f.id} (${f.reason})`).join("; ")}`
-    );
-  }
   scheduleManifestRegeneration(api);
   return { ok: true, result };
 }
@@ -15508,6 +15606,7 @@ var recipesPlugin = {
           if (out.ok === false && out.aborted === "user-declined") {
             console.error("Aborted; no changes made.");
           }
+          if (out.ok === false && !process.exitCode) process.exitCode = 1;
           const payload = "result" in out ? out.result : out;
           emitJson(payload);
           if (out.ok && "result" in out) {
@@ -15748,11 +15847,13 @@ ${res.installCommands.join("\n")}`);
             process.exitCode = 2;
             return;
           }
+          if (res.ok === false) process.exitCode = 1;
           console.log(JSON.stringify(res, null, 2));
         };
-        cmd.command("scaffold").description("Scaffold an agent from a recipe").argument("<recipeId>", "Recipe id").requiredOption("--agent-id <id>", "Agent id").option("--name <name>", "Agent display name").option("--recipe-id <recipeId>", "Custom workspace recipe id to write (default: <agentId>)").option("--overwrite", "Overwrite existing recipe-managed files").option("--overwrite-recipe", "Overwrite the generated workspace recipe file (workspace/recipes/<agentId>.md) if it already exists").option("--auto-increment", "If the workspace recipe id is taken, pick the next available <agentId>-2/-3/...").option("--apply-config", "Write the agent into openclaw config (agents.list)").action(async (recipeId, options) => {
+        cmd.command("scaffold").description("Scaffold an agent from a recipe").argument("<recipeId>", "Recipe id").requiredOption("--agent-id <id>", "Agent id").option("--name <name>", "Agent display name").option("--recipe-id <recipeId>", "Custom workspace recipe id to write (default: <agentId>)").option("--overwrite", "Overwrite existing recipe-managed files").option("--overwrite-recipe", "Overwrite the generated workspace recipe file (workspace/recipes/<agentId>.md) if it already exists").option("--auto-increment", "If the workspace recipe id is taken, pick the next available <agentId>-2/-3/...").option("--apply-config", "Write the agent into openclaw config (agents.list)").option("--cron-installation <off|prompt|on>", "Request-scoped cron mode (defaults to Recipes config)").action(async (recipeId, options) => {
           const res = await handleScaffold(api, {
             recipeId,
+            cronInstallation: options.cronInstallation,
             agentId: options.agentId,
             name: options.name,
             recipeIdExplicit: options.recipeId,
@@ -15763,9 +15864,10 @@ ${res.installCommands.join("\n")}`);
           });
           logScaffoldResult(res, recipeId);
         });
-        cmd.command("scaffold-team").description("Scaffold a team (shared workspace + multiple agents) from a team recipe").argument("<recipeId>", "Recipe id").requiredOption("-t, --team-id <teamId>", "Team id").option("--recipe-id <recipeId>", "Custom workspace recipe id to write (default: <teamId>)").option("--overwrite", "Overwrite existing recipe-managed files").option("--overwrite-recipe", "Overwrite the generated workspace recipe file (workspace/recipes/<teamId>.md) if it already exists").option("--auto-increment", "If the workspace recipe id is taken, pick the next available <teamId>-2/-3/...").option("--apply-config", "Write all team agents into openclaw config (agents.list)").option("--enable-heartbeat", "Opt-in: install a default heartbeat cron for the team lead (and scaffold HEARTBEAT.md)").action(async (recipeId, options) => {
+        cmd.command("scaffold-team").description("Scaffold a team (shared workspace + multiple agents) from a team recipe").argument("<recipeId>", "Recipe id").requiredOption("-t, --team-id <teamId>", "Team id").option("--recipe-id <recipeId>", "Custom workspace recipe id to write (default: <teamId>)").option("--overwrite", "Overwrite existing recipe-managed files").option("--overwrite-recipe", "Overwrite the generated workspace recipe file (workspace/recipes/<teamId>.md) if it already exists").option("--auto-increment", "If the workspace recipe id is taken, pick the next available <teamId>-2/-3/...").option("--apply-config", "Write all team agents into openclaw config (agents.list)").option("--enable-heartbeat", "Opt-in: install a default heartbeat cron for the team lead (and scaffold HEARTBEAT.md)").option("--cron-installation <off|prompt|on>", "Request-scoped cron mode (defaults to Recipes config)").action(async (recipeId, options) => {
           const res = await handleScaffoldTeam(api, {
             recipeId,
+            cronInstallation: options.cronInstallation,
             teamId: String(options.teamId),
             recipeIdExplicit: options.recipeId,
             overwrite: !!options.overwrite,

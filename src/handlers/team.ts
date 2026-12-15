@@ -1,3 +1,4 @@
+import { parseCronInstallation } from "../lib/config";
 import path from "node:path";
 import fs from "node:fs/promises";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
@@ -13,6 +14,9 @@ import {
   deleteCronJobsViaCli,
   executeRemoveTeamPlan,
   loadCronJobsViaCli,
+  validateRemovalTeamId,
+  validateRemovalWorkspace,
+  loadRemovalCronProvenance,
 } from "../lib/remove-team";
 import { resolveWorkspaceRoot } from "../lib/workspace";
 import { pickRecipeId } from "../lib/recipe-id";
@@ -425,9 +429,11 @@ export async function handleScaffoldTeam(
     overwriteRecipe?: boolean;
     autoIncrement?: boolean;
     applyConfig?: boolean;
+    cronInstallation?: "off" | "prompt" | "on";
     enableHeartbeat?: boolean;
   },
 ) {
+  const cronInstallation = parseCronInstallation(options.cronInstallation);
   const validation = await validateRecipeAndSkills(api, options.recipeId, "team");
   if (!validation.ok) {
     return {
@@ -516,7 +522,7 @@ export async function handleScaffoldTeam(
     api,
     recipe: recipeForCron,
     scope: { kind: "team", teamId, recipeId: recipe.id, stateDir: teamDir },
-    cronInstallation: cfg.cronInstallation,
+    cronInstallation: cronInstallation ?? cfg.cronInstallation,
   });
   scheduleManifestRegeneration(api);
   return {
@@ -668,29 +674,14 @@ export async function handleRemoveTeam(
   api: OpenClawPluginApi,
   options: { teamId: string; plan?: boolean; yes?: boolean; includeAmbiguous?: boolean },
 ) {
-  const teamId = String(options.teamId);
+  const teamId = validateRemovalTeamId(options.teamId);
   const workspaceRoot = resolveWorkspaceRoot(api);
-  // Cron jobs live in the gateway-managed subsystem (SQLite since 2026.7.x),
-  // not the legacy ~/.openclaw/cron/jobs.json file. Read/mutate via the CLI.
+  const { workspaceDir: teamDir } = await validateRemovalWorkspace(workspaceRoot, teamId);
+  // Validate recovery metadata before any CLI or configuration mutation.
+  const installedCronIds = await loadRemovalCronProvenance(teamDir);
   const cronJobsPath = "(openclaw cron subsystem)";
   const cfgObj = await loadOpenClawConfig(api);
   const cronStore = await loadCronJobsViaCli(api);
-
-  // IMPORTANT: read cron provenance BEFORE deleting workspace.
-  // Teams/recipes track installed cron jobs via notes/cron-jobs.json.
-  const teamDir = path.resolve(workspaceRoot, "..", `workspace-${teamId}`);
-  const cronMappingPath = path.join(teamDir, "notes", "cron-jobs.json");
-  let installedCronIds: string[] = [];
-  try {
-    const raw = await fs.readFile(cronMappingPath, "utf8");
-    const json = JSON.parse(raw) as { entries?: Record<string, { installedCronId?: unknown; orphaned?: unknown }> };
-    installedCronIds = Object.values(json.entries ?? {})
-      .filter((e) => e && !e.orphaned)
-      .map((e) => String(e.installedCronId ?? "").trim())
-      .filter(Boolean);
-  } catch {
-    installedCronIds = [];
-  }
 
   const plan = await buildRemoveTeamPlan({
     teamId,
@@ -711,23 +702,21 @@ export async function handleRemoveTeam(
     );
     if (!ok) return { ok: false as const, plan, aborted: "user-declined" as const };
   }
+  await validateRemovalWorkspace(workspaceRoot, teamId, plan.workspaceDir);
+  // Remove jobs before config/workspace: retain provenance and agents on failure so retry is safe.
+  const removeIds = collectRemoveCronIds(plan, Boolean(options.includeAmbiguous));
+  const cronDeletion = await deleteCronJobsViaCli(api, removeIds);
+  if (cronDeletion.failed.length) {
+    return { ok: false as const, plan, aborted: "cron-delete-failed" as const, cronDeletion };
+  }
   const result = await executeRemoveTeamPlan({
     plan,
     includeAmbiguous: Boolean(options.includeAmbiguous),
     cfgObj,
     cronStore,
+    persistConfig: (config) => writeOpenClawConfig(api, config),
   });
-  await writeOpenClawConfig(api, cfgObj);
-  // Delete the matched cron jobs from the live subsystem. executeRemoveTeamPlan
-  // only mutates the in-memory store; the real deletion happens here via CLI.
-  const removeIds = collectRemoveCronIds(plan, Boolean(options.includeAmbiguous));
-  const cronDeletion = await deleteCronJobsViaCli(api, removeIds);
   result.removed.cronJobsRemoved = cronDeletion.removed;
-  if (cronDeletion.failed.length > 0) {
-    result.plan.notes.push(
-      `cron-delete-failed: ${cronDeletion.failed.map((f) => `${f.id} (${f.reason})`).join("; ")}`,
-    );
-  }
   scheduleManifestRegeneration(api);
   return { ok: true as const, result };
 }

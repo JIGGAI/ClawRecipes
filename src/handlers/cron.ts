@@ -194,7 +194,8 @@ async function cronList(api: OpenClawPluginApi) {
     throw new Error(`openclaw cron list failed (code=${result.code}): ${result.stderr || result.stdout}`);
   }
   const parsed = JSON.parse(result.stdout || "{}") as { jobs?: OpenClawCronJob[] };
-  return { jobs: parsed.jobs ?? [] };
+  if (!Array.isArray(parsed.jobs)) throw new Error("Invalid openclaw cron list response: missing jobs array");
+  return { jobs: parsed.jobs };
 }
 
 function isCronToolUnavailableError(err: unknown): boolean {
@@ -491,6 +492,8 @@ async function reconcileDesiredCronJobs(opts: {
   };
   for (const j of opts.desired) {
     await reconcileOneCronJob(ctx, j, opts.userOptIn, opts.enableInstalled);
+    // Persist each successful mutation so a later failure cannot orphan installed jobs.
+    await writeJsonFile(path.join(opts.scope.stateDir, "notes", "cron-jobs.json"), opts.state);
   }
 }
 

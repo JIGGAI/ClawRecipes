@@ -128,3 +128,12 @@ describe("kitchen-manifest", () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 });
+
+test("manifest uses current config rather than retired plugin snapshot", async () => {
+  const dir = await tmpDir();
+  try {
+    const api = { config: { agents: { entries: { stale: {} } } }, runtime: { config: { current: () => ({ agents: { entries: { fresh: {} } } }) } } } as any;
+    const result = await generateKitchenManifest({ api, outputPath: path.join(dir, "manifest.json") });
+    expect(result.agents.map((agent) => agent.id)).toEqual(["fresh"]);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});

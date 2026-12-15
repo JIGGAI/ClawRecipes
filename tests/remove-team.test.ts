@@ -114,15 +114,13 @@ describe("remove-team", () => {
     const cfgObj: any = { agents: { list: [] } };
     const cronStore: CronStore = { version: 1, jobs: [] };
 
-    const plan = await buildRemoveTeamPlan({
+    await expect(buildRemoveTeamPlan({
       teamId: "development-team",
       workspaceRoot,
       openclawConfigPath: "(test)",
       cronJobsPath: path.join(tmp, "cron", "jobs.json"),
       cfgObj,
       cronStore,
-    });
-
-    await expect(executeRemoveTeamPlan({ plan, cfgObj, cronStore })).rejects.toThrow(/protected team/i);
+    })).rejects.toThrow(/protected team/i);
   });
 });
