@@ -15,17 +15,14 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: "npm"
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --include=dev
 
       - name: Check plugin version sync
         run: npm run check:plugin-version
-
-      - name: Build and verify OpenClaw runtime package
-        run: npm run build:plugin && npm run verify:runtime-package
 
       - name: Audit dependencies
         run: npm audit --audit-level=high
@@ -36,3 +33,6 @@ jobs:
 
       - name: Run smell-check
         run: npm run smell-check
+
+      - name: Verify actual runtime archive
+        run: npm run check:bundled-team-recipes && npm run verify:runtime-package

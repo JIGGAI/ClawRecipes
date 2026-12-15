@@ -3,47 +3,57 @@ name: Publish
 on:
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Tag to publish (e.g. v0.3.1). If provided, workflow will checkout this tag before publishing."
-        required: false
+      version:
+        description: Reviewed package version to publish from main (no v prefix)
+        required: true
         type: string
-  push:
-    tags:
-      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: npm
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
-          fetch-depth: 0
-
-      - name: Checkout tag (workflow_dispatch)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' }}
-        run: |
-          git checkout "${{ inputs.tag }}"
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v6
         with:
-          node-version: "20"
-          cache: "npm"
-          registry-url: "https://registry.npmjs.org"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Test
-        run: npm test
-
-      - name: Publish
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Require supported npm and explicit reviewed version
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --access public --provenance
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          node --version
+          npm --version
+          node -e 'const v=require("child_process").execSync("npm --version",{encoding:"utf8"}).trim().split(".").map(Number); if(v[0]<11 || (v[0]===11 && (v[1]<5 || (v[1]===5 && v[2]<1)))) throw Error("npm >=11.5.1 required"); if(require("./package.json").version !== process.env.RELEASE_VERSION) throw Error("Reviewed version mismatch")'
+      - run: npm ci --include=dev
+      - name: Isolated tests, build, real pack and import smoke
+        run: node scripts/release-check.mjs
+      - name: Retain reviewed artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-package-${{ inputs.version }}
+          path: '*.tgz'
+          if-no-files-found: error
+      - name: Publish exact verified archive with OIDC
+        env:
+          NODE_AUTH_TOKEN: ''
+        run: |
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_URL" || { echo 'Missing OIDC request URL'; exit 1; }
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" || { echo 'Missing OIDC request credential'; exit 1; }
+          mapfile -t archives < <(find . -maxdepth 1 -name '*.tgz' -type f)
+          test "${#archives[@]}" -eq 1
+          npm publish "${archives[0]}" --access public --provenance --ignore-scripts
