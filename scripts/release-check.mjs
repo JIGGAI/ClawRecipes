@@ -1,7 +1,11 @@
+import { checkReleaseVersion } from './check-release-version.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+checkReleaseVersion();
+const regression = spawnSync(process.execPath, ['--test', 'scripts/release-version-regressions.mjs'], { stdio: 'inherit' });
+if (regression.status !== 0) throw new Error('Release version regressions failed');
 const temp = mkdtempSync(path.join(tmpdir(), 'release-check-'));
 try {
   const env = { ...process.env, HOME: temp, USERPROFILE: temp, NODE_ENV: 'test', NEXT_TELEMETRY_DISABLED: '1', HUSKY: '0' };

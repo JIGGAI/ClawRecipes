@@ -28,17 +28,27 @@ On npmjs.com, @jiggai/recipes → Settings → Trusted publishing:
 - Organization/user: **JIGGAI**
 - Repository: **ClawRecipes** (exact spelling)
 - Workflow filename: **publish.yml** (not a path or release.yml)
-- Environment name: **npm** (matches the job)
+- Environment: this workflow declares **none**. Verify the existing npm connection
+  matches that identity; do not add an environment or replace a connection blindly.
 - Allowed actions: enable **npm publish**. Stage-only does not authorize this
   workflow. Dist-tag management permission is not required.
 
-In GitHub protect environment **npm**, require independent release reviewers,
-prevent self-review where available, and restrict deployments to main. Protect
-main with required PR review/CI. YAML alone DOES NOT configure reviewer protection;
-missing external protection remains a release blocker.
-Read-only GitHub API inspection during preparation returned zero environments
-for this repository: the `npm` environment and reviewer protection still need
-to be created by an authorized repository administrator before dispatch.
+Historical workflow inspection: Recipes commit 5781eff used publish.yml with no environment, but published using NPM_TOKEN. That history does NOT prove Recipes already has an OIDC trusted publisher.
+The newly proposed mandatory environment npm has been removed; no account-side
+settings were changed. Git history proves configuration, not successful run or
+current npm trust. Prior publication reportedly worked; the latest reported
+version mismatch must be distinguished from authentication failures.
+
+Before dispatch an owner must verify the exact existing npm publisher connection
+(repository, workflow, optional environment and publish permission), and an
+independent external release-approval guard. Protect main with required PR
+review/CI and restrict who can dispatch publication. Manual dispatch and comments
+in YAML are NOT independent approval enforcement. If policy requires a protected
+GitHub environment, agree its name and reviewer protection first and coordinate
+both workflow and npm trust changes in a separately reviewed change. Do not infer
+that an environment named npm exists or is required. Prior read-only inspection
+reported zero environments; current account settings and sufficient approval
+enforcement remain unverified and are release blockers, not settings to invent.
 
 Use GitHub-hosted runners (self-hosted is unsupported). Node 24 meets npm's
 Node >=22.14 requirement; npm >=11.5.1 is checked. Publish gets only contents:read
@@ -55,14 +65,14 @@ tokens and revoking obsolete credentials.
 ## Approval sequence
 1. Review/merge PR and require green hosted CI; review runtime fixes separately.
 2. Review dependency-audit findings; no automatic audit-fix churn is included.
-3. Owner verifies npm trust and GitHub reviewer protection above.
+3. Owner verifies existing npm trust and an independent external approval guard above.
 4. Explicitly approve publication, then dispatch Publish on main with 0.5.6.
 5. Verify registry version/dist-tag/provenance/integrity and clean consumer install.
    Tagging, announcements and production installation require separate approval.
 
 Reference checked 2026-12-15: https://docs.npmjs.com/trusted-publishers/
 
-## Local preparation evidence (2026-12-15)
+## Earlier local preparation evidence (2026-12-15; superseded by final rerun)
 
 npm ci completed. Final isolated gate: 53 files / 390 tests passed; lint 0 errors
 (32 warnings), bundled-recipe guard and actual archive/import verification passed.
@@ -71,7 +81,7 @@ Dependency audit reported 25 vulnerabilities (1 low, 12 moderate, 8 high, 4 crit
 
 Both workflow YAML files and scripts were locally parsed/syntax-checked; all four
 workflow YAML documents parse. Actual GitHub-hosted execution and npm OIDC
-publication remain untested and unauthorized. No audit fixes were applied.
+publication remain untested and unauthorized. This is earlier evidence, not the final dependency/security gate.
 
 ## Additional clean consumer smoke
 
@@ -84,3 +94,13 @@ prepares and closes Next without opening an HTTP listener. This checks packed
 server/static/config availability without checkout devDependencies. It does not
 validate native addon execution, real gateway registration, or live lifecycle
 recovery. No real teams/configuration are used.
+
+## Version mismatch regression gate
+
+`node --test scripts/release-version-regressions.mjs` checks reviewed-input, package,
+lock top-level, lock root and plugin mismatches plus actual tarball package/plugin/
+name mismatches. Validation runs before npm ci in Publish and before prepack in
+the release/artifact verifier, so manifest synchronization cannot conceal stale
+versions. RELEASE_VERSION is retained throughout the publish job; the exact tgz
+is verified again immediately before publish with lifecycle scripts disabled.
+No historical success or current npm authorization is inferred from these tests.

@@ -1,3 +1,4 @@
+import { checkReleaseVersion } from './check-release-version.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, mkdirSync, symlinkSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +8,7 @@ import { createHash } from 'node:crypto';
 
 // Validate packed bytes, never just npm's dry-run listing.
 const root = process.cwd();
-const source = JSON.parse(readFileSync('package.json', 'utf8'));
+const source = checkReleaseVersion();
 let archive = process.argv[2];
 if (!archive) {
   const output = execFileSync('npm', ['pack', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });

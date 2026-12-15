@@ -19,10 +19,12 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: npm
     permissions:
       contents: read
       id-token: write
+    # Historical identity has no environment; owner must verify external approval/trust.
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -30,7 +32,6 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-          registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - name: Require supported npm and explicit reviewed version
         env:
@@ -38,7 +39,9 @@ jobs:
         run: |
           node --version
           npm --version
-          node -e 'const v=require("child_process").execSync("npm --version",{encoding:"utf8"}).trim().split(".").map(Number); if(v[0]<11 || (v[0]===11 && (v[1]<5 || (v[1]===5 && v[2]<1)))) throw Error("npm >=11.5.1 required"); if(require("./package.json").version !== process.env.RELEASE_VERSION) throw Error("Reviewed version mismatch")'
+          node -e 'const v=require("child_process").execSync("npm --version",{encoding:"utf8"}).trim().split(".").map(Number); if(v[0]<11 || (v[0]===11 && (v[1]<5 || (v[1]===5 && v[2]<1)))) throw Error("npm >=11.5.1 required")'
+          test -n "$RELEASE_VERSION"
+          node scripts/check-openclaw-plugin-version.mjs
       - run: npm ci --include=dev
       - name: Isolated tests, build, real pack and import smoke
         run: node scripts/release-check.mjs
@@ -56,4 +59,5 @@ jobs:
           test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" || { echo 'Missing OIDC request credential'; exit 1; }
           mapfile -t archives < <(find . -maxdepth 1 -name '*.tgz' -type f)
           test "${#archives[@]}" -eq 1
+          node scripts/verify-runtime-package.mjs "${archives[0]}"
           npm publish "${archives[0]}" --access public --provenance --ignore-scripts
