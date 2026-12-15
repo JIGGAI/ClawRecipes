@@ -1,3 +1,4 @@
+import { parseCronInstallation } from "../lib/config";
 import path from "node:path";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
 import { type AgentConfigSnippet } from "../lib/agent-config";
@@ -127,8 +128,10 @@ export async function handleScaffold(
     overwriteRecipe?: boolean;
     autoIncrement?: boolean;
     applyConfig?: boolean;
+    cronInstallation?: "off" | "prompt" | "on";
   },
 ) {
+  const cronInstallation = parseCronInstallation(options.cronInstallation);
   const validation = await validateRecipeAndSkills(api, options.recipeId, "agent");
   if (!validation.ok) {
     return {
@@ -179,7 +182,7 @@ export async function handleScaffold(
     api,
     recipe,
     scope: { kind: "agent", agentId, recipeId: recipe.id, stateDir: resolvedWorkspaceRoot },
-    cronInstallation: cfg.cronInstallation,
+    cronInstallation: cronInstallation ?? cfg.cronInstallation,
   });
   return { ok: true as const, ...result, cron };
 }

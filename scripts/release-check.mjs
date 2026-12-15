@@ -18,4 +18,6 @@ try {
     const result = spawnSync('npm', ['run', script], { env, stdio: 'inherit' });
     if (result.status !== 0) throw new Error('Release gate failed: ' + script);
   }
+  const consumer = spawnSync(process.execPath, ['scripts/verify-clean-consumer.mjs'], { env, stdio: 'inherit' });
+  if (consumer.status !== 0) throw new Error('Release gate failed: clean consumer smoke');
 } finally { rmSync(temp, { recursive: true, force: true }); }

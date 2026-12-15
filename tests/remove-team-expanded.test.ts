@@ -153,10 +153,14 @@ describe("remove-team (expanded)", () => {
       await expect(loadCronJobsViaCli(api)).rejects.toThrow(/cron list failed.*gateway down/);
     });
 
-    test("tolerates empty/absent jobs array", async () => {
+    test("rejects absent inventory instead of interpreting it as no jobs", async () => {
       const { api } = makeApiStub(() => ({ code: 0, stdout: "{}", stderr: "" }));
-      const store = await loadCronJobsViaCli(api);
-      expect(store.jobs).toEqual([]);
+      await expect(loadCronJobsViaCli(api)).rejects.toThrow("missing jobs array");
+    });
+
+    test("accepts an explicitly empty inventory", async () => {
+      const { api } = makeApiStub(() => ({ code: 0, stdout: '{"jobs":[]}', stderr: "" }));
+      expect((await loadCronJobsViaCli(api)).jobs).toEqual([]);
     });
   });
 

@@ -1221,7 +1221,8 @@ var init_agents_shape = __esm({
 // src/lib/config.ts
 var config_exports = {};
 __export(config_exports, {
-  getRecipesConfig: () => getRecipesConfig
+  getRecipesConfig: () => getRecipesConfig,
+  parseCronInstallation: () => parseCronInstallation
 });
 function extractPluginRecipesConfig(config) {
   return config?.plugins?.entries?.["recipes"]?.config ?? config?.plugins?.entries?.recipes?.config ?? {};
@@ -1237,6 +1238,11 @@ function getRecipesConfig(config) {
     confirmAutoInstall: cfg.confirmAutoInstall ?? DEFAULT_RECIPES_CONFIG.confirmAutoInstall,
     cronInstallation: cfg.cronInstallation ?? DEFAULT_RECIPES_CONFIG.cronInstallation
   };
+}
+function parseCronInstallation(value) {
+  if (value === void 0) return void 0;
+  if (value === "off" || value === "prompt" || value === "on") return value;
+  throw new Error("--cron-installation must be off, prompt, or on");
 }
 var DEFAULT_RECIPES_CONFIG;
 var init_config = __esm({
@@ -8799,6 +8805,7 @@ function readAgentManifestEntries(cfgObj) {
   }).filter((a) => a.id);
 }
 async function generateKitchenManifest(opts) {
+  const generatedAt = (/* @__PURE__ */ new Date()).toISOString();
   const { api } = opts;
   const outputPath = opts.outputPath ?? defaultManifestPath();
   let dirEntries;
@@ -8839,7 +8846,9 @@ async function generateKitchenManifest(opts) {
   }
   let agents = [];
   try {
-    agents = readAgentManifestEntries(api.config);
+    const runtime = api.runtime;
+    const currentConfig = runtime?.config?.current?.() ?? api.config;
+    agents = readAgentManifestEntries(currentConfig);
   } catch {
   }
   const recipes = [];
@@ -8865,7 +8874,7 @@ async function generateKitchenManifest(opts) {
   }
   const manifest = {
     version: 1,
-    generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    generatedAt,
     teams,
     agents,
     recipes
@@ -8983,7 +8992,8 @@ async function loadOpenClawConfig(api) {
 }
 async function writeOpenClawConfig(api, cfgObj) {
   const runtime = api.runtime;
-  await runtime.config?.replaceConfigFile?.({
+  if (!runtime.config?.replaceConfigFile) throw new Error("Config writer unavailable: api.runtime.config.replaceConfigFile");
+  await runtime.config.replaceConfigFile({
     nextConfig: cfgObj,
     afterWrite: { mode: "auto" }
   });
@@ -9763,6 +9773,7 @@ ${requestText}
 }
 
 // src/handlers/team.ts
+init_config();
 var import_node_path18 = __toESM(require("node:path"));
 var import_promises11 = __toESM(require("node:fs/promises"));
 init_fs_utils();
@@ -9805,7 +9816,8 @@ async function loadCronJobsViaCli(api) {
     throw new Error(`openclaw cron list failed (code=${result.code}): ${result.stderr || result.stdout}`);
   }
   const parsed = JSON.parse(result.stdout || "{}");
-  const rows = Array.isArray(parsed.jobs) ? parsed.jobs : [];
+  if (!Array.isArray(parsed.jobs)) throw new Error("Invalid openclaw cron list response: missing jobs array");
+  const rows = parsed.jobs;
   const jobs = rows.map((row) => {
     const payload = row.payload ?? {};
     return {
@@ -9847,8 +9859,7 @@ async function deleteCronJobsViaCli(api, ids) {
   return { removed, failed };
 }
 function findAgentsToRemove(cfgObj, teamId) {
-  const list = cfgObj?.agents?.list;
-  if (!Array.isArray(list)) return [];
+  const list = readAgents(cfgObj);
   const prefix = `${teamId}-`;
   return list.map((a) => String(a?.id ?? "")).filter((id) => id && id.startsWith(prefix));
 }
@@ -9864,7 +9875,7 @@ function planCronJobRemovals(jobs, teamId, opts) {
       exact.push({ id: j.id, name: j.name });
       continue;
     }
-    if (msg.includes(stamp)) {
+    if (msg.split(/\s+/).includes(stamp)) {
       exact.push({ id: j.id, name: j.name });
       continue;
     }
@@ -9901,9 +9912,6 @@ async function executeRemoveTeamPlan(opts) {
     throw new Error(`Refusing to remove protected team: ${teamId}`);
   }
   const workspaceExists = await fileExists(plan.workspaceDir);
-  if (workspaceExists) {
-    await import_promises10.default.rm(plan.workspaceDir, { recursive: true, force: true });
-  }
   const cfgObj = opts.cfgObj;
   const existing = readAgents(cfgObj);
   const before = existing.length;
@@ -9911,6 +9919,8 @@ async function executeRemoveTeamPlan(opts) {
   const kept = existing.filter((a) => !remove.has(String(a?.id ?? "")));
   if (kept.length !== before) writeAgents(cfgObj, kept);
   const after = kept.length;
+  if (kept.length !== before && opts.persistConfig) await opts.persistConfig(cfgObj);
+  if (workspaceExists) await import_promises10.default.rm(plan.workspaceDir, { recursive: true, force: true });
   const exactIds = new Set(plan.cronJobsExact.map((j) => j.id));
   const ambiguousIds = new Set(plan.cronJobsAmbiguous.map((j) => j.id));
   const removeIds = /* @__PURE__ */ new Set([...exactIds]);
@@ -10014,6 +10024,7 @@ async function recipeIdTakenForTeam(recipesDir, id) {
 }
 
 // src/handlers/scaffold.ts
+init_config();
 var import_node_path17 = __toESM(require("node:path"));
 init_fs_utils();
 
@@ -10148,7 +10159,8 @@ async function cronList(api) {
     throw new Error(`openclaw cron list failed (code=${result.code}): ${result.stderr || result.stdout}`);
   }
   const parsed = JSON.parse(result.stdout || "{}");
-  return { jobs: parsed.jobs ?? [] };
+  if (!Array.isArray(parsed.jobs)) throw new Error("Invalid openclaw cron list response: missing jobs array");
+  return { jobs: parsed.jobs };
 }
 function isCronToolUnavailableError(err) {
   const msg = err instanceof Error ? err.message : String(err);
@@ -10339,6 +10351,7 @@ async function reconcileDesiredCronJobs(opts) {
   };
   for (const j of opts.desired) {
     await reconcileOneCronJob(ctx, j, opts.userOptIn, opts.enableInstalled);
+    await writeJsonFile(import_node_path16.default.join(opts.scope.stateDir, "notes", "cron-jobs.json"), opts.state);
   }
 }
 async function reconcileRecipeCronJobs(opts) {
@@ -10460,6 +10473,7 @@ async function scaffoldAgentFromRecipe(api, recipe, opts) {
   };
 }
 async function handleScaffold(api, options) {
+  const cronInstallation = parseCronInstallation(options.cronInstallation);
   const validation = await validateRecipeAndSkills(api, options.recipeId, "agent");
   if (!validation.ok) {
     return {
@@ -10507,7 +10521,7 @@ async function handleScaffold(api, options) {
     api,
     recipe,
     scope: { kind: "agent", agentId, recipeId: recipe.id, stateDir: resolvedWorkspaceRoot },
-    cronInstallation: cfg.cronInstallation
+    cronInstallation: cronInstallation ?? cfg.cronInstallation
   });
   return { ok: true, ...result, cron };
 }
@@ -10967,6 +10981,7 @@ function buildHeartbeatCronJobsFromTeamRecipe(opts) {
   return { cronJobs, enabledRoles, note: "defaults" };
 }
 async function handleScaffoldTeam(api, options) {
+  const cronInstallation = parseCronInstallation(options.cronInstallation);
   const validation = await validateRecipeAndSkills(api, options.recipeId, "team");
   if (!validation.ok) {
     return {
@@ -11036,7 +11051,7 @@ async function handleScaffoldTeam(api, options) {
     api,
     recipe: recipeForCron,
     scope: { kind: "team", teamId, recipeId: recipe.id, stateDir: teamDir },
-    cronInstallation: cfg.cronInstallation
+    cronInstallation: cronInstallation ?? cfg.cronInstallation
   });
   scheduleManifestRegeneration(api);
   return {
@@ -11175,21 +11190,20 @@ async function handleRemoveTeam(api, options) {
     );
     if (!ok) return { ok: false, plan, aborted: "user-declined" };
   }
+  if (isProtectedTeamId(teamId)) throw new Error("Refusing to remove protected team: " + teamId);
+  const removeIds = collectRemoveCronIds(plan, Boolean(options.includeAmbiguous));
+  const cronDeletion = await deleteCronJobsViaCli(api, removeIds);
+  if (cronDeletion.failed.length) {
+    return { ok: false, plan, aborted: "cron-delete-failed", cronDeletion };
+  }
   const result = await executeRemoveTeamPlan({
     plan,
     includeAmbiguous: Boolean(options.includeAmbiguous),
     cfgObj,
-    cronStore
+    cronStore,
+    persistConfig: (config) => writeOpenClawConfig(api, config)
   });
-  await writeOpenClawConfig(api, cfgObj);
-  const removeIds = collectRemoveCronIds(plan, Boolean(options.includeAmbiguous));
-  const cronDeletion = await deleteCronJobsViaCli(api, removeIds);
   result.removed.cronJobsRemoved = cronDeletion.removed;
-  if (cronDeletion.failed.length > 0) {
-    result.plan.notes.push(
-      `cron-delete-failed: ${cronDeletion.failed.map((f) => `${f.id} (${f.reason})`).join("; ")}`
-    );
-  }
   scheduleManifestRegeneration(api);
   return { ok: true, result };
 }
@@ -15508,6 +15522,7 @@ var recipesPlugin = {
           if (out.ok === false && out.aborted === "user-declined") {
             console.error("Aborted; no changes made.");
           }
+          if (out.ok === false && !process.exitCode) process.exitCode = 1;
           const payload = "result" in out ? out.result : out;
           emitJson(payload);
           if (out.ok && "result" in out) {
@@ -15748,11 +15763,13 @@ ${res.installCommands.join("\n")}`);
             process.exitCode = 2;
             return;
           }
+          if (res.ok === false) process.exitCode = 1;
           console.log(JSON.stringify(res, null, 2));
         };
-        cmd.command("scaffold").description("Scaffold an agent from a recipe").argument("<recipeId>", "Recipe id").requiredOption("--agent-id <id>", "Agent id").option("--name <name>", "Agent display name").option("--recipe-id <recipeId>", "Custom workspace recipe id to write (default: <agentId>)").option("--overwrite", "Overwrite existing recipe-managed files").option("--overwrite-recipe", "Overwrite the generated workspace recipe file (workspace/recipes/<agentId>.md) if it already exists").option("--auto-increment", "If the workspace recipe id is taken, pick the next available <agentId>-2/-3/...").option("--apply-config", "Write the agent into openclaw config (agents.list)").action(async (recipeId, options) => {
+        cmd.command("scaffold").description("Scaffold an agent from a recipe").argument("<recipeId>", "Recipe id").requiredOption("--agent-id <id>", "Agent id").option("--name <name>", "Agent display name").option("--recipe-id <recipeId>", "Custom workspace recipe id to write (default: <agentId>)").option("--overwrite", "Overwrite existing recipe-managed files").option("--overwrite-recipe", "Overwrite the generated workspace recipe file (workspace/recipes/<agentId>.md) if it already exists").option("--auto-increment", "If the workspace recipe id is taken, pick the next available <agentId>-2/-3/...").option("--apply-config", "Write the agent into openclaw config (agents.list)").option("--cron-installation <off|prompt|on>", "Request-scoped cron mode (defaults to Recipes config)").action(async (recipeId, options) => {
           const res = await handleScaffold(api, {
             recipeId,
+            cronInstallation: options.cronInstallation,
             agentId: options.agentId,
             name: options.name,
             recipeIdExplicit: options.recipeId,
@@ -15763,9 +15780,10 @@ ${res.installCommands.join("\n")}`);
           });
           logScaffoldResult(res, recipeId);
         });
-        cmd.command("scaffold-team").description("Scaffold a team (shared workspace + multiple agents) from a team recipe").argument("<recipeId>", "Recipe id").requiredOption("-t, --team-id <teamId>", "Team id").option("--recipe-id <recipeId>", "Custom workspace recipe id to write (default: <teamId>)").option("--overwrite", "Overwrite existing recipe-managed files").option("--overwrite-recipe", "Overwrite the generated workspace recipe file (workspace/recipes/<teamId>.md) if it already exists").option("--auto-increment", "If the workspace recipe id is taken, pick the next available <teamId>-2/-3/...").option("--apply-config", "Write all team agents into openclaw config (agents.list)").option("--enable-heartbeat", "Opt-in: install a default heartbeat cron for the team lead (and scaffold HEARTBEAT.md)").action(async (recipeId, options) => {
+        cmd.command("scaffold-team").description("Scaffold a team (shared workspace + multiple agents) from a team recipe").argument("<recipeId>", "Recipe id").requiredOption("-t, --team-id <teamId>", "Team id").option("--recipe-id <recipeId>", "Custom workspace recipe id to write (default: <teamId>)").option("--overwrite", "Overwrite existing recipe-managed files").option("--overwrite-recipe", "Overwrite the generated workspace recipe file (workspace/recipes/<teamId>.md) if it already exists").option("--auto-increment", "If the workspace recipe id is taken, pick the next available <teamId>-2/-3/...").option("--apply-config", "Write all team agents into openclaw config (agents.list)").option("--enable-heartbeat", "Opt-in: install a default heartbeat cron for the team lead (and scaffold HEARTBEAT.md)").option("--cron-installation <off|prompt|on>", "Request-scoped cron mode (defaults to Recipes config)").action(async (recipeId, options) => {
           const res = await handleScaffoldTeam(api, {
             recipeId,
+            cronInstallation: options.cronInstallation,
             teamId: String(options.teamId),
             recipeIdExplicit: options.recipeId,
             overwrite: !!options.overwrite,

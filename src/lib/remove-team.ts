@@ -92,7 +92,8 @@ export async function loadCronJobsViaCli(api: CronCommandApi): Promise<CronStore
     throw new Error(`openclaw cron list failed (code=${result.code}): ${result.stderr || result.stdout}`);
   }
   const parsed = JSON.parse(result.stdout || "{}") as { jobs?: unknown };
-  const rows = Array.isArray(parsed.jobs) ? (parsed.jobs as Array<Record<string, unknown>>) : [];
+  if (!Array.isArray(parsed.jobs)) throw new Error("Invalid openclaw cron list response: missing jobs array");
+  const rows = parsed.jobs as Array<Record<string, unknown>>;
   const jobs: CronJob[] = rows.map((row) => {
     const payload = (row.payload ?? {}) as Record<string, unknown>;
     return {
@@ -157,8 +158,7 @@ export async function saveOpenClawConfig(openclawConfigPath: string, cfg: Record
 }
 
 export function findAgentsToRemove(cfgObj: Record<string, unknown>, teamId: string) {
-  const list = (cfgObj?.agents as { list?: Array<{ id?: string }> })?.list;
-  if (!Array.isArray(list)) return [] as string[];
+  const list = readAgents(cfgObj as AgentsConfigMutable);
   const prefix = `${teamId}-`;
   return list
     .map((a) => String(a?.id ?? ""))
@@ -187,7 +187,7 @@ export function planCronJobRemovals(
     }
 
     // Fallback exact: message contains the stamp.
-    if (msg.includes(stamp)) {
+    if (msg.split(/\s+/).includes(stamp)) {
       exact.push({ id: j.id, name: j.name });
       continue;
     }
@@ -240,6 +240,7 @@ export async function executeRemoveTeamPlan(opts: {
   includeAmbiguous?: boolean;
   cfgObj: Record<string, unknown>;
   cronStore: CronStore;
+  persistConfig?: (config: Record<string, unknown>) => Promise<void>;
 }) {
   const { plan } = opts;
   const teamId = plan.teamId;
@@ -248,11 +249,8 @@ export async function executeRemoveTeamPlan(opts: {
     throw new Error(`Refusing to remove protected team: ${teamId}`);
   }
 
-  // 1) Delete workspace dir
+  // 1) Inspect workspace before making changes
   const workspaceExists = await fileExists(plan.workspaceDir);
-  if (workspaceExists) {
-    await fs.rm(plan.workspaceDir, { recursive: true, force: true });
-  }
 
   // 2) Remove agents from config (works on `agents.entries` and legacy `agents.list`)
   const cfgObj = opts.cfgObj as AgentsConfigMutable;
@@ -262,6 +260,9 @@ export async function executeRemoveTeamPlan(opts: {
   const kept = existing.filter((a) => !remove.has(String(a?.id ?? "")));
   if (kept.length !== before) writeAgents(cfgObj, kept);
   const after = kept.length;
+  // Persist before deleting recovery metadata; a failed write leaves the workspace intact.
+  if (kept.length !== before && opts.persistConfig) await opts.persistConfig(cfgObj);
+  if (workspaceExists) await fs.rm(plan.workspaceDir, { recursive: true, force: true });
 
   // 3) Remove cron jobs from store
   const exactIds = new Set(plan.cronJobsExact.map((j) => j.id));

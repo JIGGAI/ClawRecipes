@@ -36,6 +36,9 @@ In GitHub protect environment **npm**, require independent release reviewers,
 prevent self-review where available, and restrict deployments to main. Protect
 main with required PR review/CI. YAML alone DOES NOT configure reviewer protection;
 missing external protection remains a release blocker.
+Read-only GitHub API inspection during preparation returned zero environments
+for this repository: the `npm` environment and reviewer protection still need
+to be created by an authorized repository administrator before dispatch.
 
 Use GitHub-hosted runners (self-hosted is unsupported). Node 24 meets npm's
 Node >=22.14 requirement; npm >=11.5.1 is checked. Publish gets only contents:read
@@ -61,14 +64,23 @@ Reference checked 2026-12-15: https://docs.npmjs.com/trusted-publishers/
 
 ## Local preparation evidence (2026-12-15)
 
-npm ci --include=dev completed. Lint: 0 errors (32 warnings). Observed unit run:
-384 passed, 4 failed across 2 files while runtime work was in progress:
-three lifecycle-regressions recipe fixtures and remove-team-expanded missing
-jobs-array expectation. These must be resolved by the runtime owner before
-release. Bundled recipe guard, actual tgz extraction/import and manifest
-mismatch negative checks passed.
+npm ci completed. Final isolated gate: 53 files / 390 tests passed; lint 0 errors
+(32 warnings), bundled-recipe guard and actual archive/import verification passed.
+Lifecycle fixtures and missing-inventory expectations are resolved.
 Dependency audit reported 25 vulnerabilities (1 low, 12 moderate, 8 high, 4 critical).
 
 Both workflow YAML files and scripts were locally parsed/syntax-checked; all four
 workflow YAML documents parse. Actual GitHub-hosted execution and npm OIDC
 publication remain untested and unauthorized. No audit fixes were applied.
+
+## Additional clean consumer smoke
+
+The artifact gate now also runs `node scripts/verify-clean-consumer.mjs`. Both
+packages passed this separate clean consumer check locally. It installs
+the actual tgz into a fresh temporary production-only dependency tree, with a
+separate HOME/config/state and no inherited credentials. Dependency lifecycle
+scripts are disabled deliberately. It imports the packed plugin; Kitchen also
+prepares and closes Next without opening an HTTP listener. This checks packed
+server/static/config availability without checkout devDependencies. It does not
+validate native addon execution, real gateway registration, or live lifecycle
+recovery. No real teams/configuration are used.

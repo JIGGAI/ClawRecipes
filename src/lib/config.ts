@@ -45,3 +45,10 @@ export function getRecipesConfig(config: {
     cronInstallation: cfg.cronInstallation ?? DEFAULT_RECIPES_CONFIG.cronInstallation,
   };
 }
+
+/** Validate request overrides before any scaffold writes. */
+export function parseCronInstallation(value: unknown): "off" | "prompt" | "on" | undefined {
+  if (value === undefined) return undefined;
+  if (value === "off" || value === "prompt" || value === "on") return value;
+  throw new Error("--cron-installation must be off, prompt, or on");
+}

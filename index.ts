@@ -617,6 +617,7 @@ const recipesPlugin = {
             if (out.ok === false && out.aborted === "user-declined") {
               console.error("Aborted; no changes made.");
             }
+            if (out.ok === false && !process.exitCode) process.exitCode = 1;
             const payload = "result" in out ? out.result : out;
             emitJson(payload);
             if (out.ok && "result" in out) {
@@ -971,6 +972,7 @@ workflows
             process.exitCode = 2;
             return;
           }
+          if (res.ok === false) process.exitCode = 1;
           console.log(JSON.stringify(res, null, 2));
         };
 
@@ -985,9 +987,11 @@ workflows
           .option("--overwrite-recipe", "Overwrite the generated workspace recipe file (workspace/recipes/<agentId>.md) if it already exists")
           .option("--auto-increment", "If the workspace recipe id is taken, pick the next available <agentId>-2/-3/...")
           .option("--apply-config", "Write the agent into openclaw config (agents.list)")
-          .action(async (recipeId: string, options: { agentId: string; name?: string; recipeId?: string; overwrite?: boolean; overwriteRecipe?: boolean; autoIncrement?: boolean; applyConfig?: boolean }) => {
+          .option("--cron-installation <off|prompt|on>", "Request-scoped cron mode (defaults to Recipes config)")
+          .action(async (recipeId: string, options: { agentId: string; name?: string; recipeId?: string; overwrite?: boolean; overwriteRecipe?: boolean; autoIncrement?: boolean; applyConfig?: boolean; cronInstallation?: "off" | "prompt" | "on" }) => {
             const res = await handleScaffold(api, {
               recipeId,
+              cronInstallation: options.cronInstallation,
               agentId: options.agentId,
               name: options.name,
               recipeIdExplicit: options.recipeId,
@@ -1010,9 +1014,11 @@ workflows
           .option("--auto-increment", "If the workspace recipe id is taken, pick the next available <teamId>-2/-3/...")
           .option("--apply-config", "Write all team agents into openclaw config (agents.list)")
           .option("--enable-heartbeat", "Opt-in: install a default heartbeat cron for the team lead (and scaffold HEARTBEAT.md)")
-          .action(async (recipeId: string, options: { teamId: string; recipeId?: string; overwrite?: boolean; overwriteRecipe?: boolean; autoIncrement?: boolean; applyConfig?: boolean; enableHeartbeat?: boolean }) => {
+          .option("--cron-installation <off|prompt|on>", "Request-scoped cron mode (defaults to Recipes config)")
+          .action(async (recipeId: string, options: { teamId: string; recipeId?: string; overwrite?: boolean; overwriteRecipe?: boolean; autoIncrement?: boolean; applyConfig?: boolean; cronInstallation?: "off" | "prompt" | "on"; enableHeartbeat?: boolean }) => {
             const res = await handleScaffoldTeam(api, {
               recipeId,
+              cronInstallation: options.cronInstallation,
               teamId: String(options.teamId),
               recipeIdExplicit: options.recipeId,
               overwrite: !!options.overwrite,

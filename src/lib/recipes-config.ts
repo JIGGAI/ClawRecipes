@@ -42,7 +42,8 @@ export async function loadOpenClawConfig(api: OpenClawPluginApi): Promise<Record
  */
 export async function writeOpenClawConfig(api: OpenClawPluginApi, cfgObj: Record<string, unknown>): Promise<void> {
   const runtime = api.runtime as { config?: OpenClawRuntimeConfig };
-  await runtime.config?.replaceConfigFile?.({
+  if (!runtime.config?.replaceConfigFile) throw new Error("Config writer unavailable: api.runtime.config.replaceConfigFile");
+  await runtime.config.replaceConfigFile({
     nextConfig: cfgObj,
     afterWrite: { mode: "auto" },
   });
