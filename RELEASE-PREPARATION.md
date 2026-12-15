@@ -104,3 +104,7 @@ the release/artifact verifier, so manifest synchronization cannot conceal stale
 versions. RELEASE_VERSION is retained throughout the publish job; the exact tgz
 is verified again immediately before publish with lifecycle scripts disabled.
 No historical success or current npm authorization is inferred from these tests.
+
+## Final security remediation gate
+
+The full unmodified release-check.mjs passed after remediation: 54 test files / 414 tests, zero lint errors, version regression checks, build, actual archive verification and isolated production-only clean consumer smoke. No live lifecycle recovery or OIDC publication is established. See docs/dependency-security.md for time-specific audit evidence and development-only limitations.
