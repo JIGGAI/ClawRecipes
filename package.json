@@ -35,6 +35,7 @@
   ],
   "scripts": {
     "test": "vitest run",
+    "test:hygiene": "node scripts/test-development-team-hygiene.mjs",
     "check:bundled-team-recipes": "node scripts/check-bundled-team-recipes.mjs",
     "test:smoke": "node scripts/scaffold-smoke.mjs",
     "test:provenance-smoke": "node scripts/scaffold-team-provenance-smoke.mjs",
