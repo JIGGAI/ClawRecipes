@@ -62,7 +62,7 @@ for (const kind of ["agent", "team"]) {
   });
 }
 test("removal keeps workspace, provenance and config on cron failure, then retry succeeds", async () => {
-  const api = fixture(); const teamDir = path.join(base, "workspace-qa");
+  const api = fixture(); api.config.agents.entries = { "development-team-lead": {} }; const teamDir = path.join(base, "workspace-development-team");
   await fs.mkdir(path.join(teamDir, "notes"), { recursive: true });
   const mapping = path.join(teamDir, "notes", "cron-jobs.json");
   await fs.writeFile(mapping, JSON.stringify({ entries: { tick: { installedCronId: "job" } } }));
@@ -70,20 +70,20 @@ test("removal keeps workspace, provenance and config on cron failure, then retry
   api.runtime.system.runCommandWithTimeout.mockImplementation(async (argv: string[]) => argv[2] === "list"
     ? { code: 0, stdout: JSON.stringify({ jobs: [{ id: "job" }] }), stderr: "" }
     : { code: fail ? 1 : 0, stdout: "{}", stderr: fail ? "offline" : "" });
-  const result = await handleRemoveTeam(api, { teamId: "qa", yes: true });
+  const result = await handleRemoveTeam(api, { teamId: "development-team", yes: true });
   expect(result.ok).toBe(false);
   expect(api.runtime.config.replaceConfigFile).not.toHaveBeenCalled();
   await fs.access(mapping);
   fail = false;
-  expect((await handleRemoveTeam(api, { teamId: "qa", yes: true })).ok).toBe(true);
+  expect((await handleRemoveTeam(api, { teamId: "development-team", yes: true })).ok).toBe(true);
   expect(api.config.agents.entries).toEqual({});
   await expect(fs.access(teamDir)).rejects.toThrow();
 });
 test("config write failure retains removal recovery metadata", async () => {
-  const api = fixture(); const teamDir = path.join(base, "workspace-qa");
+  const api = fixture(); api.config.agents.entries = { "development-team-lead": {} }; const teamDir = path.join(base, "workspace-development-team");
   await fs.mkdir(teamDir);
   api.runtime.config.replaceConfigFile.mockRejectedValue(new Error("write failed"));
-  await expect(handleRemoveTeam(api, { teamId: "qa", yes: true })).rejects.toThrow("write failed");
+  await expect(handleRemoveTeam(api, { teamId: "development-team", yes: true })).rejects.toThrow("write failed");
   await fs.access(teamDir);
 });
 test("current entries shape is removed and team stamps require exact tokens", () => {

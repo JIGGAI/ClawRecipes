@@ -49,9 +49,10 @@ describe("remove-team (expanded)", () => {
   });
 
   describe("isProtectedTeamId", () => {
-    test("protects development-team and main", () => {
-      expect(isProtectedTeamId("development-team")).toBe(true);
-      expect(isProtectedTeamId("Development-Team")).toBe(true);
+    test("protects only main, normalized for case and whitespace", () => {
+      expect(isProtectedTeamId("development-team")).toBe(false);
+      expect(isProtectedTeamId(" Development-Team ")).toBe(false);
+      expect(isProtectedTeamId(" \tMaIn\n")).toBe(true);
       expect(isProtectedTeamId("main")).toBe(true);
       expect(isProtectedTeamId("MAIN")).toBe(true);
     });

@@ -9845,7 +9845,7 @@ function stampTeamId(teamId) {
 }
 function isProtectedTeamId(teamId) {
   const t = teamId.trim().toLowerCase();
-  return t === "development-team" || t === "main";
+  return t === "main";
 }
 function validateRemovalTeamId(value) {
   if (typeof value !== "string") throw new Error("teamId must be a lowercase alphanumeric slug");

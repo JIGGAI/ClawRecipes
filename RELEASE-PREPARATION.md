@@ -1,9 +1,18 @@
-# Reviewed npm release: 0.5.6
+# Reviewed npm release: 0.5.7
 
 ## Scope
 Prepared only: no publish, tag, merge, dispatch, gateway restart or live config
-changes. All changes require a reviewed PR. Registry checked 2026-12-15: latest
-0.5.5; 0.5.6 absent (404). Recheck before release; this reserves nothing.
+changes. All changes require a reviewed PR. Registry checked by the release coordinator 2026-12-16: latest
+0.5.6; 0.5.7 absent from all published versions. Recheck before release; this reserves nothing.
+
+## 0.5.7 scope
+
+A narrow removal-protection fix: only normalized `main` is protected. Scaffolded
+instances, including `development-team` and other builtin recipe names, follow
+the existing validated plan/confirmation/ownership/recovery path. Bundled recipe
+assets, workspace recipes and unrelated teams/jobs are not deletion targets.
+No live CLI smoke, installed package changes or live team/config changes are
+authorized by this preparation. Parent/coordinator owns PR and hosted CI.
 
 ## Artifact gate
 Use Node 24 and npm >=11.5.1. Run npm ci --include=dev, then
@@ -66,7 +75,7 @@ tokens and revoking obsolete credentials.
 1. Review/merge PR and require green hosted CI; review runtime fixes separately.
 2. Review dependency-audit findings; no automatic audit-fix churn is included.
 3. Owner verifies existing npm trust and an independent external approval guard above.
-4. Explicitly approve publication, then dispatch Publish on main with 0.5.6.
+4. Explicitly approve publication, then dispatch Publish on main with 0.5.7.
 5. Verify registry version/dist-tag/provenance/integrity and clean consumer install.
    Tagging, announcements and production installation require separate approval.
 
@@ -105,6 +114,25 @@ versions. RELEASE_VERSION is retained throughout the publish job; the exact tgz
 is verified again immediately before publish with lifecycle scripts disabled.
 No historical success or current npm authorization is inferred from these tests.
 
-## Final security remediation gate
+## Previous 0.5.6 security remediation gate
 
 The full unmodified release-check.mjs passed after remediation: 54 test files / 414 tests, zero lint errors, version regression checks, build, actual archive verification and isolated production-only clean consumer smoke. No live lifecycle recovery or OIDC publication is established. See docs/dependency-security.md for time-specific audit evidence and development-only limitations.
+
+## 0.5.7 local gate evidence (2026-12-16)
+
+- Node 24.22.3 / npm 11.19.1; `HUSKY=0 npm ci --include=dev` passed.
+- Unmodified isolated `node scripts/release-check.mjs` passed: 13 version
+  regressions, 55 Vitest files / 427 tests, lint (0 errors / 33 warnings), bundled
+  recipe guard, rebuild, actual packed archive/import and clean production-only
+  consumer smoke. Package/lock/plugin are synchronized at 0.5.7.
+- Separate isolated `npm run test:coverage` and `npm run smell-check` exited 0.
+  Coverage reported 53.06% statements/lines, 71.73% branches, 77.24% functions.
+  The existing top-level coverage configuration does not enforce the documented
+  thresholds in this Vitest run; no claim of meeting those thresholds is made.
+- Installation audit reported 28 findings (1 low, 15 moderate, 8 high, 4 critical).
+  This supersedes older zero-finding evidence for release review; no dependency
+  changes or automatic fixes are included in this narrow patch.
+- All removal calls used mocked runtime/config/cron APIs and temporary fixtures.
+  No live CLI smoke, live teams/agents/config, installed packages, publication,
+  tags or remote writes were performed. Hosted CI and owner release approval
+  remain separate gates.
