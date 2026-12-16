@@ -300,6 +300,15 @@ openclaw recipes remove-team --team-id development-team --plan --json
 openclaw recipes remove-team --team-id development-team --yes
 ```
 
+Only `main` is protected (case/whitespace normalized). A scaffolded
+`development-team` or other builtin-named instance can be removed; the bundled
+recipe/template and workspace recipe files are not removed. Review `--plan` first:
+execution requires confirmation (or `--yes`), removes only the selected workspace,
+matching team agents and exact-owned cron jobs by default, and preserves ambiguous
+jobs unless explicitly included. Invalid paths, symlinks and unreadable/corrupt
+cron provenance fail closed; cron/config failures retain workspace recovery data.
+Bulk `cleanup-workspaces` has separate temporary-prefix/protection rules.
+
 Full reference: [docs/COMMANDS.md](docs/COMMANDS.md)
 
 ---

@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 This project follows (roughly) [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.7] - 2026-12-16
+### Fixed
+- Protect only the system team `main` (case/whitespace normalized) from removal; allow ordinary scaffolded `development-team` and other builtin-named instances. Bundled recipe assets are never removal targets.
+- Preserve slug, containment, symlink, cron provenance/ownership, confirmation and recovery safeguards; add isolated regression coverage for builtin-named instance plan/execution and unrelated state preservation.
+
+### Changed
+- Clarify instance removal versus bundled templates and bulk workspace cleanup. Prepare synchronized package, lockfile, plugin manifest and runtime bundle for 0.5.7.
+
 ## [0.2.3] - 2026-02-10
 ### Added
 - **Recipe-defined cron jobs** (`cronJobs:` in recipe frontmatter) with scaffold-time installation.

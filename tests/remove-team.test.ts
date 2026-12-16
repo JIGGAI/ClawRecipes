@@ -106,7 +106,7 @@ describe("remove-team", () => {
     await expect(fs.stat(workspaceDir)).rejects.toBeTruthy();
   });
 
-  test("refuses protected teams", async () => {
+  test.each(["main", "MAIN", " Main ", "\tMaIn\n"])("refuses protected team %j", async (teamId) => {
     const tmp = await mkTmpDir();
     const workspaceRoot = path.join(tmp, "workspace");
     await fs.mkdir(workspaceRoot, { recursive: true });
@@ -115,7 +115,7 @@ describe("remove-team", () => {
     const cronStore: CronStore = { version: 1, jobs: [] };
 
     await expect(buildRemoveTeamPlan({
-      teamId: "development-team",
+      teamId,
       workspaceRoot,
       openclawConfigPath: "(test)",
       cronJobsPath: path.join(tmp, "cron", "jobs.json"),

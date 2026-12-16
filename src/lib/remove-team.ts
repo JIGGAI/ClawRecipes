@@ -46,7 +46,8 @@ export function stampTeamId(teamId: string) {
 
 export function isProtectedTeamId(teamId: string) {
   const t = teamId.trim().toLowerCase();
-  return t === "development-team" || t === "main";
+  // Recipe/template names do not confer protection on scaffolded instances.
+  return t === "main";
 }
 
 /** Reject IDs before discovery or filesystem access. */
