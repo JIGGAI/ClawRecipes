@@ -259,7 +259,7 @@ templates:
 
     On each heartbeat:
     1. Set `TEAM_ROOT="$(bash scripts/team-root.sh)"` and work from `$TEAM_ROOT`.
-    2. Run `./scripts/ticket-hygiene.sh`; fix ticket metadata/lane mismatches before dispatching.
+    2. Run `bash ./scripts/ticket-hygiene.sh`; fix ticket metadata/lane mismatches before dispatching.
     3. Run `python3 "$TEAM_ROOT/scripts/pr-state-sync.py" --root "$TEAM_ROOT"`. This is changed-state-only: it never merges a PR, never repeats unchanged comments, deploys and verifies an authorized merged revision when valid evidence is absent, sends/deduplicates the mandatory completion email, and completes a ticket only after deployment passes. For a planned same-repository batch, first run `release-deploy.py` with every `--ticket`; never batch repositories. Then run `python3 "$TEAM_ROOT/scripts/worktree-retention.py" --apply --json`; it removes only clean, process-free Done/merged worktrees and obsolete Albert releases while preserving active work plus live/rollback releases. Treat a nonzero exit as an operational blocker; never substitute direct directory deletion.
     4. Check `work/testing/` for the lowest-numbered lead-owned ticket. Test owns focused PR creation after an independent `QA: PASS`; Lead reviews the diff and verifies one-ticket scope, correct base, exact tested head, non-draft state, no conflicts, and all required checks green. Lead must not create a duplicate PR.
     5. When every gate passes, add a dated `Lead Review: PASS` ticket comment plus non-empty `## Merge summary` and `## Findings` sections written for RJ. Include what changed/user impact, QA and review evidence, risks or limitations, and deployment/restart or follow-up status. Rerun `python3 "$TEAM_ROOT/scripts/pr-state-sync.py" --root "$TEAM_ROOT"` immediately after recording the pass; it sends one deduplicated private Telegram alert when the exact QA-tested head is genuinely ready for RJ, and delivery failures remain retryable. If the PR targets `JIGGAI/albert-cloud`, run `python3 "$TEAM_ROOT/scripts/lead-merge-pr.py" --root "$TEAM_ROOT" --ticket <ticket-id>`; the helper must confirm repository authority, email content, email transport readiness, and all GitHub gates before merging. For every other repository, stop after review and wait for RJ or another authorized human to merge. Never call `gh pr merge` directly. After the final planned same-repository merge, follow `shared-context/RELEASE_DEPLOYMENT.md`; then rerun `pr-state-sync.py` so deployment evidence reaches the detailed email and the ticket reaches Done.
@@ -377,7 +377,7 @@ templates:
 
     On each heartbeat:
     1. Set `TEAM_ROOT="$(bash scripts/team-root.sh)"` and work from `$TEAM_ROOT`.
-    2. Run `./scripts/ticket-hygiene-dev.sh`; fix metadata/lane mismatches before coding.
+    2. Run `bash ./scripts/ticket-hygiene-dev.sh`; fix metadata/lane mismatches before coding.
     3. Continue the lowest-numbered actionable dev-owned ticket in `work/in-progress/`. Work on only one actionable implementation ticket at a time.
     4. If none exists, pull the lowest-numbered unblocked dev-owned ticket from `work/backlog/` with `python3 "$TEAM_ROOT/scripts/ticket-transition.py"`; do not move ticket files or edit Owner/Status separately.
     5. Implement only that ticket, add or update tests in the same change, and record verification evidence.
@@ -491,7 +491,7 @@ templates:
 
     On each heartbeat:
     1. Set `TEAM_ROOT="$(bash scripts/team-root.sh)"` and work from `$TEAM_ROOT`.
-    2. Run `./scripts/ticket-hygiene-dev.sh`; fix metadata/lane mismatches before coding.
+    2. Run `bash ./scripts/ticket-hygiene-dev.sh`; fix metadata/lane mismatches before coding.
     3. Continue the lowest-numbered actionable dev-2-owned ticket in `work/in-progress/`. Work on only one actionable implementation ticket at a time.
     4. If none exists, pull the lowest-numbered unblocked dev-2-owned ticket from `work/backlog/` with `python3 "$TEAM_ROOT/scripts/ticket-transition.py"`; do not move ticket files or edit Owner/Status separately.
     5. Implement only that ticket, add or update tests in the same change, and record verification evidence.
@@ -580,7 +580,7 @@ templates:
     On each heartbeat:
     1. Set `TEAM_ROOT="$(bash scripts/team-root.sh)"` and work from `$TEAM_ROOT`.
     2. Run `python3 scripts/openclaw-disk-guard.py --json monitor`. Exit 1/2 is a capacity signal, not a reason to skip board work. Surface a concise scheduler alert only when its final JSON has `alertEmitted: true`; unchanged deduplicated state stays silent.
-    3. Run `./scripts/ticket-hygiene-dev.sh`; fix metadata/lane mismatches before implementation.
+    3. Run `bash ./scripts/ticket-hygiene-dev.sh`; fix metadata/lane mismatches before implementation.
     4. Continue the lowest-numbered actionable devops-owned ticket in `work/in-progress/`. Work on only one actionable implementation ticket at a time. A ticket is not currently actionable when it is waiting for a future date/window, external authorization, credentials, billing/spend approval, or another explicitly documented dependency. Mark that state through `ticket-transition.py --actionability blocked|date-gated|waiting`; use `active` when the blocker clears.
     5. Skip date-gated or externally blocked tickets and inspect the next numbered ticket. If no in-progress ticket is actionable, pull the lowest-numbered unblocked devops-owned backlog ticket with `python3 "$TEAM_ROOT/scripts/ticket-transition.py"`; do not move ticket files or edit Owner/Status separately.
     6. Implement only that ticket with safe verification and rollback notes, then hand the exact candidate to `work/testing/` with `Owner: test` via `ticket-transition.py`. Do not open or merge a PR; Test owns focused PR creation after independent QA passes, then Lead reviews it. Lead may merge only `JIGGAI/albert-cloud`; every other repository requires RJ or another authorized human merge.
@@ -674,7 +674,7 @@ templates:
 
     On each heartbeat:
     1. Set `TEAM_ROOT="$(bash scripts/team-root.sh)"` and work from `$TEAM_ROOT`.
-    2. Run `./scripts/ticket-hygiene.sh`; fix metadata/lane mismatches before QA.
+    2. Run `bash ./scripts/ticket-hygiene.sh`; fix metadata/lane mismatches before QA.
     3. Verify the lowest-numbered test-owned ticket in `work/testing/` against its acceptance criteria and verification steps on the exact recorded candidate head.
     4. On PASS:
        - Add dated independent `QA: PASS` evidence in `## Comments`.
@@ -8146,7 +8146,7 @@ templates:
     set -euo pipefail
     # Compatibility shim: cron expects ticket-hygiene-dev.sh
     DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    exec "$DIR/ticket-hygiene.sh" "$@"
+    exec bash "$DIR/ticket-hygiene.sh" "$@"
   team.scripts_ticket_hygiene_sh: |
     #!/usr/bin/env bash
     set -euo pipefail
@@ -8176,13 +8176,13 @@ templates:
       local key="$2"
       # Match: Key: value
       # Print first match only.
-      (rg "^${key}:" "$file" -S || true) | head -n 1 | sed -E "s/^${key}:\s*//"
+      awk -v key="$key" 'index($0, key ":") == 1 { sub("^" key ":[[:space:]]*", ""); print; exit }' "$file"
     }
 
     is_ready_for_pr_handoff() {
       local file="$1" owner="$2" lane="$3"
       [[ "$lane" == "testing" && "$owner" == "lead" ]] || return 1
-      rg -q "QA:\s*PASS" "$file"
+      grep -Eq "QA:[[:space:]]*PASS" "$file"
     }
 
     expected_lane_for_owner() {

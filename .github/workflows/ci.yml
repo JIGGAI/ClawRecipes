@@ -31,6 +31,9 @@ jobs:
       - name: Run tests with coverage
         run: npm run test:coverage
 
+      - name: Verify portable development-team hygiene
+        run: npm run test:hygiene
+
       - name: Run smell-check
         run: npm run smell-check
 
