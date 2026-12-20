@@ -25,6 +25,16 @@ try {
   const policy = {schemaVersion:1,enabled:true,teamRoot:root,teamId:"fixture-team",environment:"test",authority:"fixture operator",operations:["sync","deploy","merge","notify","closeout","retention","adapter"],repositories:{"example/project":repo},releaseRoot:path.join(root,"releases"),successRoot:path.join(root,"shared-context/deployments/success"),allowedWorktreeRoots:[path.join(root,"worktrees")],adapterPaths:{}};
   for (const key of ["cloudRepository","runtimeRepository"]) policy.adapterPaths[key]=repo;
   for (const key of ["runtimeEnv","backupRoot","planRoot","registryConfig","runtimeState"]) policy.adapterPaths[key]=path.join(root,key);
+  for (const [key,identity] of [["cloudRepository","JIGGAI/albert-cloud"],["runtimeRepository","JIGGAI/albert"]]) {
+    const checkout=path.join(root,key);fs.mkdirSync(path.join(checkout,".git"),{recursive:true});
+    fs.writeFileSync(path.join(checkout,".git/config"), `[remote "origin"]
+url = https://github.com/${identity}.git
+`);
+    policy.repositories[identity]=checkout;policy.adapterPaths[key]=checkout;
+  }
+  fs.writeFileSync(policy.adapterPaths.runtimeEnv,"# fixture only",{mode:0o600});
+  fs.mkdirSync(policy.adapterPaths.registryConfig);
+  fs.writeFileSync(path.join(policy.adapterPaths.registryConfig,"config.json"),"{}");
   const commands = [
     ["pr-state-sync.py", "--root", root],
     ["release-deploy.py", "--root", root,"--ticket","0001"],
@@ -60,6 +70,18 @@ try {
   for(const command of commands.filter(c=>c[0]!=="ticket-transition.py")) {
     const args=command.filter(x=>x!=="--apply");if(command[0]!=="worktree-retention.py")args.push("--plan");
     assert.equal(JSON.parse(run(args,true).stdout).mode,"plan");
+  }
+  const adapterCommands=commands.filter(c=>["pr-state-sync.py","release-deploy.py","albert-release-adapter.py","albert-runtime-release-adapter.py"].includes(c[0]));
+  const swapped=structuredClone(policy);
+  [swapped.adapterPaths.cloudRepository,swapped.adapterPaths.runtimeRepository]=[swapped.adapterPaths.runtimeRepository,swapped.adapterPaths.cloudRepository];
+  fs.writeFileSync(policyPath,JSON.stringify(swapped));for(const command of adapterCommands)run([...command,"--plan"]);
+  fs.writeFileSync(policyPath,JSON.stringify(policy));
+  for(const input of [policy.adapterPaths.runtimeEnv,path.join(policy.adapterPaths.registryConfig,"config.json")]) {
+    fs.renameSync(input,input+".saved");for(const command of adapterCommands)run([...command,"--plan"]);fs.renameSync(input+".saved",input);
+  }
+  for(const input of [path.join(repo,".git/config"),path.join(repo,".git")]) {
+    fs.renameSync(input,input+".saved");fs.symlinkSync(input+".saved",input);
+    for(const command of commands)run(command);fs.unlinkSync(input);fs.renameSync(input+".saved",input);
   }
   fs.symlinkSync(os.tmpdir(),path.join(root,"shared-context/escape"));for(const command of commands)run(command);fs.unlinkSync(path.join(root,"shared-context/escape"));
   const reg=path.join(repo,".git/worktrees/escape");fs.mkdirSync(reg,{recursive:true});fs.writeFileSync(path.join(reg,"gitdir"),"/outside/worktree/.git");

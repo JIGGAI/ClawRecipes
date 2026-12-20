@@ -9437,6 +9437,12 @@ templates:
             if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", identity):
                 raise ValueError("invalid repository identity")
             checkout = canonical(value)
+            metadata = canonical(str(checkout / ".git"))
+            if not metadata.is_dir():
+                raise ValueError("repository requires primary checkout metadata")
+            for base, dirs, files in os.walk(metadata, followlinks=False):
+                for name in dirs + files:
+                    canonical(str(Path(base) / name))
             # Read only: never git fetch, refresh index, acquire locks or invoke adapters.
             import configparser
             config = configparser.ConfigParser(interpolation=None)
@@ -9482,8 +9488,9 @@ templates:
         if operation in {"adapter", "deploy", "sync"}:
             for name in ("cloudRepository", "runtimeEnv", "backupRoot", "planRoot", "registryConfig", "runtimeRepository", "runtimeState"):
                 dependency(policy, name)
-            if policy["adapterPaths"]["cloudRepository"] not in policy["repositories"].values() or policy["adapterPaths"]["runtimeRepository"] not in policy["repositories"].values():
-                raise ValueError("adapter dependency repository mismatch")
+            for name, identity in (("cloudRepository", "JIGGAI/albert-cloud"), ("runtimeRepository", "JIGGAI/albert")):
+                if policy["adapterPaths"][name] != policy["repositories"].get(identity):
+                    raise ValueError("adapter dependency repository identity mismatch")
         if plan:
             print(json.dumps({"mode": "plan", "operation": operation, "teamRoot": policy["teamRoot"], "repositories": policy["repositories"], "effects": []}, sort_keys=True))
             raise SystemExit(0)
@@ -9494,7 +9501,20 @@ templates:
         value = policy["adapterPaths"].get(name)
         if value is None:
             raise ValueError("missing explicit adapter dependency: " + name)
-        return canonical(value)
+        path = canonical(value)
+        if name in {"cloudRepository", "runtimeRepository", "registryConfig"} and not path.is_dir():
+            raise ValueError("adapter input directory missing: " + name)
+        if name == "registryConfig":
+            if not canonical(str(path / "config.json")).is_file():
+                raise ValueError("registry configuration file missing")
+        if name == "runtimeEnv":
+            if not path.is_file() or path.stat().st_mode & 0o077:
+                raise ValueError("runtime environment must be an existing private file")
+        if name in {"backupRoot", "planRoot"} and path.exists() and not path.is_dir():
+            raise ValueError("adapter output root is not a directory")
+        if name == "runtimeState" and path.exists() and not path.is_file():
+            raise ValueError("runtime state is not a file")
+        return path
 
 
     def allowed_worktree(policy, value):
