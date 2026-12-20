@@ -5,7 +5,8 @@ import process from "node:process";
 import YAML from "yaml";
 
 const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const opsRoot = path.resolve(process.argv[2] ?? "/home/control/.openclaw/workspace-development-team");
+if (!process.argv[2]) throw new Error("An explicit operational source root is required");
+const opsRoot = path.resolve(process.argv[2]);
 const outputPath = path.resolve(process.argv[3] ?? path.join(repoRoot, "recipes/default/development-team.md"));
 
 const activeAssets = [
@@ -259,6 +260,7 @@ All roles use the coding profile. Lead, Dev 1, Dev 2, DevOps, and workflow-runne
 The generated recipe intentionally resets ticket-specific closeout state and replaces the Telegram account ID with a configuration placeholder. No credentials are embedded.
 `;
 
+throw new Error("Live workspace import is disabled: it can overwrite bundled operational safety policy. Update reviewed recipe templates directly.");
 const output = "---\n" + YAML.stringify(frontmatter, { lineWidth: 0 }) + "---\n" + body;
 fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 fs.writeFileSync(outputPath, output);
