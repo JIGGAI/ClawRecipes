@@ -71,6 +71,12 @@ url = https://github.com/${identity}.git
     const args=command.filter(x=>x!=="--apply");if(command[0]!=="worktree-retention.py")args.push("--plan");
     assert.equal(JSON.parse(run(args,true).stdout).mode,"plan");
   }
+  for (const lane of ["backlog","in-progress","done"]) {
+    const directory=path.join(root,"work",lane);fs.mkdirSync(directory,{recursive:true});
+    const ticket=path.join(directory,"0001-unauthorized.md");
+    fs.writeFileSync(ticket,"# Fixture\nPR: https://github.com/unauthorized/project/pull/1\n");
+    run(commands[1]);fs.unlinkSync(ticket);
+  }
   const adapterCommands=commands.filter(c=>["pr-state-sync.py","release-deploy.py","albert-release-adapter.py","albert-runtime-release-adapter.py"].includes(c[0]));
   const swapped=structuredClone(policy);
   [swapped.adapterPaths.cloudRepository,swapped.adapterPaths.runtimeRepository]=[swapped.adapterPaths.runtimeRepository,swapped.adapterPaths.cloudRepository];

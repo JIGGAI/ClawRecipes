@@ -5436,7 +5436,7 @@ templates:
         import sys
         sys.dont_write_bytecode = True
         from operational_policy import guard
-        guard(args.root, "deploy", "--plan" in sys.argv or getattr(args, "dry_run", False))
+        policy = guard(args.root, "deploy", "--plan" in sys.argv or getattr(args, "dry_run", False))
         if bool(args.maintenance_plan) != bool(args.approved_plan_sha256):
             raise ValueError(
                 "--maintenance-plan and --approved-plan-sha256 must be supplied together"
@@ -5444,8 +5444,15 @@ templates:
         root = args.root.resolve()
         ticket_ids = sorted(set(args.ticket))
         records, repositories = [], set()
+        selected = []
         for ticket_id in ticket_ids:
             url, repository, number = ticket_pr(ticket_path(root, ticket_id))
+            if repository not in policy["repositories"]:
+                raise ValueError("selected deployment ticket repository not authorized")
+            selected.append((ticket_id, url, repository, number))
+        if len({item[2] for item in selected}) != 1:
+            raise ValueError("cross-repository deployment batches are not allowed")
+        for ticket_id, url, repository, number in selected:
             data = pr_data(url, number, args.pr_fixture_dir)
             commit = str((data.get("mergeCommit") or {}).get("oid") or "").lower()
             if str(data.get("state") or "").upper() != "MERGED" or not SHA_RE.fullmatch(commit):
