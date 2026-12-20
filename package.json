@@ -53,7 +53,8 @@
     "prepublishOnly": "npm run -s build:plugin && npm run -s sync:plugin-version && npm run -s check:plugin-version",
     "sync:plugin-version": "node scripts/sync-openclaw-plugin-version.mjs",
     "build:plugin": "esbuild index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/index.js --external:openclaw/plugin-sdk",
-    "verify:runtime-package": "node scripts/verify-runtime-package.mjs"
+    "verify:runtime-package": "node scripts/verify-runtime-package.mjs",
+    "test:operational-policy": "node scripts/test-operational-policy.mjs"
   },
   "keywords": [
     "openclaw",

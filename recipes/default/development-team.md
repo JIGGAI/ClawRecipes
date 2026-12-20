@@ -96,6 +96,8 @@ agents:
     tools: *a1
 templates:
   tickets: |
+    Operational safety prerequisite: PR synchronization, deployment, merge, notifications, Done closeout and retention are DISABLED until the operator configures shared-context/operational-policy.json. Validate with the relevant helper --plan first; a denied gate skips only that operational step. Continue independent ticket triage, QA and non-Done handoffs. Never enable policy or infer host paths on behalf of a scheduled run. All operational commands below are conditional on this gate.
+
     # Tickets — development-team
 
     ## Workflow stages
@@ -171,6 +173,8 @@ templates:
 
     - (empty)
   lead.agents: |
+    Operational safety prerequisite: PR synchronization, deployment, merge, notifications, Done closeout and retention are DISABLED until the operator configures shared-context/operational-policy.json. Validate with the relevant helper --plan first; a denied gate skips only that operational step. Continue independent ticket triage, QA and non-Done handoffs. Never enable policy or infer host paths on behalf of a scheduled run. All operational commands below are conditional on this gate.
+
     # AGENTS.md
 
     Team: {{teamId}}
@@ -253,6 +257,8 @@ templates:
 
     # Agent-local notes for lead (paths, conventions, env quirks).
   lead.heartbeat: |
+    Operational safety prerequisite: PR synchronization, deployment, merge, notifications, Done closeout and retention are DISABLED until the operator configures shared-context/operational-policy.json. Validate with the relevant helper --plan first; a denied gate skips only that operational step. Continue independent ticket triage, QA and non-Done handoffs. Never enable policy or infer host paths on behalf of a scheduled run. All operational commands below are conditional on this gate.
+
     # HEARTBEAT — {{teamId}} lead
 
     The ClawKitchen file-first board is the primary queue. GitHub Issues may be linked from a ticket, but they do not replace a ClawKitchen ticket.
@@ -799,6 +805,8 @@ templates:
 
     Document non-secret test URLs and setup here. Never commit credentials.
   team.AGENTS_md: |
+    Operational safety prerequisite: PR synchronization, deployment, merge, notifications, Done closeout and retention are DISABLED until the operator configures shared-context/operational-policy.json. Validate with the relevant helper --plan first; a denied gate skips only that operational step. Continue independent ticket triage, QA and non-Done handoffs. Never enable policy or infer host paths on behalf of a scheduled run. All operational commands below are conditional on this gate.
+
     # AGENTS.md - Your Workspace
 
     This folder is home. Treat it that way.
@@ -1094,6 +1102,8 @@ templates:
       }
     }
   team.notes_runbooks_albert_runtime_release_md: |
+    Operational safety prerequisite: PR synchronization, deployment, merge, notifications, Done closeout and retention are DISABLED until the operator configures shared-context/operational-policy.json. Validate with the relevant helper --plan first; a denied gate skips only that operational step. Continue independent ticket triage, QA and non-Done handoffs. Never enable policy or infer host paths on behalf of a scheduled run. All operational commands below are conditional on this gate.
+
     # Albert runtime release adapter
 
     `JIGGAI/albert` is delivered to production as an immutable, digest-qualified
@@ -1185,6 +1195,8 @@ templates:
 
     The config records owner, retention rule, and growth limit for plugin captures, package caches, agent state, logs, work products, and managed worktrees. This guard alerts and blocks; it intentionally performs no automatic cleanup. Review category sizes weekly and after every incident, then propose retention/rotation changes separately with rollback and evidence-preservation impact.
   team.notes_runbooks_pr_ready_telegram_alerts_md: |
+    Operational safety prerequisite: PR synchronization, deployment, merge, notifications, Done closeout and retention are DISABLED until the operator configures shared-context/operational-policy.json. Validate with the relevant helper --plan first; a denied gate skips only that operational step. Continue independent ticket triage, QA and non-Done handoffs. Never enable policy or infer host paths on behalf of a scheduled run. All operational commands below are conditional on this gate.
+
     # PR-ready Telegram alerts
 
     `scripts/pr-state-sync.py` evaluates every canonical ticket in `work/testing/`.
@@ -1210,6 +1222,8 @@ templates:
     For safe verification, set `DEV_TEAM_PR_READY_TELEGRAM_TEST_OUTBOX` to a file.
     The notifier appends JSON messages there and does not contact Telegram.
   team.notes_runbooks_release_deployment_md: |
+    Operational safety prerequisite: PR synchronization, deployment, merge, notifications, Done closeout and retention are DISABLED until the operator configures shared-context/operational-policy.json. Validate with the relevant helper --plan first; a denied gate skips only that operational step. Continue independent ticket triage, QA and non-Done handoffs. Never enable policy or infer host paths on behalf of a scheduled run. All operational commands below are conditional on this gate.
+
     # Release deployment and approval-pending maintenance flow
 
     The post-merge synchronizer normally invokes the configured deployment adapter
@@ -1310,6 +1324,8 @@ templates:
     ticket-scoped digest printed by the snapshot tool. Only the ticket-scoped
     digest survives other tickets' policy entries being added.
   team.notes_runbooks_worktree_retention_md: |
+    Operational safety prerequisite: PR synchronization, deployment, merge, notifications, Done closeout and retention are DISABLED until the operator configures shared-context/operational-policy.json. Validate with the relevant helper --plan first; a denied gate skips only that operational step. Continue independent ticket triage, QA and non-Done handoffs. Never enable policy or infer host paths on behalf of a scheduled run. All operational commands below are conditional on this gate.
+
     # Worktree retention and cleanup
 
     ## Policy
@@ -1378,6 +1394,7 @@ templates:
     import secrets
     import subprocess
     import sys
+    sys.dont_write_bytecode = True
     import time
     import urllib.error
     import urllib.request
@@ -1385,13 +1402,13 @@ templates:
     from pathlib import Path
 
 
-    REPOSITORY = Path("/home/control/albert-cloud")
-    RUNTIME_ENV = Path("/home/control/.config/albert-cloud/runtime.env")
-    RELEASE_ROOT = Path("/home/control/.local/share/albert-cloud-releases")
+    REPOSITORY = None
+    RUNTIME_ENV = None
+    RELEASE_ROOT = None
     # Live deployment progress shown on Albert Cloud's Platform -> Overview. This
     # adapter opens it at "images" while CI publishes; the release's own deployer
     # (scripts/albert_local_deploy.py, which defines the same stages) records the rest.
-    PROGRESS_FILE = RELEASE_ROOT / "deployment-progress.json"
+    PROGRESS_FILE = None
     DEPLOYMENT_STAGES = (
         "images",
         "prepare",
@@ -1403,16 +1420,14 @@ templates:
         "brains",
         "verify",
     )
-    BACKUP_ROOT = Path("/home/control/.local/share/albert-cloud-backups")
-    PLAN_ROOT = Path("/home/control/.openclaw/workspace-development-team/shared-context/maintenance-plans")
+    BACKUP_ROOT = None
+    PLAN_ROOT = None
     SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
     # Production pulls use a dedicated Docker config so an agent's ad-hoc
     # `docker login`/`docker logout` in its own shell cannot change this host's
     # registry identity (an agent's `docker logout ghcr.io` broke deploys on 2026-10-13).
-    REGISTRY_CONFIG = Path("/home/control/.config/albert-cloud/docker")
-    if (REGISTRY_CONFIG / "config.json").is_file():
-        os.environ["DOCKER_CONFIG"] = str(REGISTRY_CONFIG)
+    REGISTRY_CONFIG = None
     IMAGE_REPOSITORY = "ghcr.io/jiggai/albert-cloud"
 
 
@@ -1804,6 +1819,17 @@ templates:
 
 
     def main() -> int:
+        global REPOSITORY, RUNTIME_ENV, RELEASE_ROOT, BACKUP_ROOT, PLAN_ROOT, REGISTRY_CONFIG, PROGRESS_FILE
+        from operational_policy import guard, dependency
+        policy = guard(Path(__file__).resolve().parent.parent, "adapter", "--plan" in sys.argv)
+        REPOSITORY = dependency(policy, "cloudRepository")
+        RUNTIME_ENV = dependency(policy, "runtimeEnv")
+        RELEASE_ROOT = Path(policy["releaseRoot"])
+        BACKUP_ROOT = dependency(policy, "backupRoot")
+        PLAN_ROOT = dependency(policy, "planRoot")
+        REGISTRY_CONFIG = dependency(policy, "registryConfig")
+        os.environ["DOCKER_CONFIG"] = str(REGISTRY_CONFIG)
+        PROGRESS_FILE = RELEASE_ROOT / "deployment-progress.json"
         parser = argparse.ArgumentParser()
         subparsers = parser.add_subparsers(dest="command", required=True)
         subparsers.add_parser("expected")
@@ -1855,21 +1881,20 @@ templates:
     import re
     import subprocess
     import sys
+    sys.dont_write_bytecode = True
     import tempfile
     import time
     from pathlib import Path
 
     SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-    DEFAULT_CHECKOUT = Path("/home/control/albert")
-    DEFAULT_STATE = Path("/home/control/.local/state/albert-runtime-release/deployment.json")
+    DEFAULT_CHECKOUT = None
+    DEFAULT_STATE = None
     DEFAULT_IMAGE = "ghcr.io/jiggai/albert"
 
     # Production pulls use a dedicated Docker config so an agent's ad-hoc
     # `docker login`/`docker logout` in its own shell cannot change this host's
     # registry identity (an agent's `docker logout ghcr.io` broke deploys on 2026-10-13).
-    REGISTRY_CONFIG = Path("/home/control/.config/albert-cloud/docker")
-    if (REGISTRY_CONFIG / "config.json").is_file():
-        os.environ["DOCKER_CONFIG"] = str(REGISTRY_CONFIG)
+    REGISTRY_CONFIG = None
     DEFAULT_PUBLISH_TIMEOUT_SECONDS = 900
     PUBLISH_POLL_INTERVAL_SECONDS = 10
 
@@ -2095,7 +2120,16 @@ templates:
 
 
     def main() -> int:
+        global DEFAULT_CHECKOUT, DEFAULT_STATE, REGISTRY_CONFIG
+        from operational_policy import guard, dependency
+        policy = guard(Path(__file__).resolve().parent.parent, "adapter", "--plan" in sys.argv)
+        DEFAULT_CHECKOUT = dependency(policy, "runtimeRepository")
+        DEFAULT_STATE = dependency(policy, "runtimeState")
+        REGISTRY_CONFIG = dependency(policy, "registryConfig")
+        os.environ["DOCKER_CONFIG"] = str(REGISTRY_CONFIG)
         args = parser().parse_args()
+        if args.checkout != DEFAULT_CHECKOUT or args.state != DEFAULT_STATE:
+            raise ValueError("adapter dependency override denied")
         try:
             if args.action == "expected":
                 print(expected_revision(args.checkout))
@@ -2164,6 +2198,7 @@ templates:
     import json
     import os
     import sys
+    sys.dont_write_bytecode = True
     import tempfile
     from pathlib import Path
 
@@ -2237,6 +2272,7 @@ templates:
     import re
     import subprocess
     import sys
+    sys.dont_write_bytecode = True
     import time
     import urllib.error
     import urllib.request
@@ -2502,7 +2538,12 @@ templates:
         parser.add_argument("--ticket", required=True)
         parser.add_argument("--pr-json-file", type=Path, help=argparse.SUPPRESS)
         parser.add_argument("--dry-run", action="store_true", help=argparse.SUPPRESS)
+        parser.add_argument("--plan", action="store_true", help="validate policy only; no effects")
         args = parser.parse_args()
+        import sys
+        sys.dont_write_bytecode = True
+        from operational_policy import guard
+        guard(args.root, "merge", "--plan" in sys.argv or getattr(args, "dry_run", False))
 
         root = args.root.resolve()
         ticket = find_ticket(root, args.ticket)
@@ -2871,7 +2912,12 @@ templates:
         parser.add_argument("--event-key")
         parser.add_argument("--deployment-failure-json")
         parser.add_argument("--action-required", help="one-line request for RJ, e.g. 'You need to approve ticket 0345'")
+        parser.add_argument("--plan", action="store_true", help="validate policy only; no effects")
         args = parser.parse_args()
+        import sys
+        sys.dont_write_bytecode = True
+        from operational_policy import guard
+        guard(args.root, "notify", "--plan" in sys.argv or getattr(args, "dry_run", False))
 
         root = args.root.resolve()
         config = load_config(root)
@@ -3071,6 +3117,7 @@ templates:
     import stat
     import subprocess
     import sys
+    sys.dont_write_bytecode = True
     import time
     import uuid
     from concurrent.futures import ThreadPoolExecutor
@@ -3486,6 +3533,7 @@ templates:
     import shutil
     import subprocess
     import sys
+    sys.dont_write_bytecode = True
     import tempfile
     from datetime import datetime, timezone
     from pathlib import Path
@@ -3629,7 +3677,12 @@ templates:
         parser.add_argument("--not-ready", action="store_true")
         for name in ("repository", "pr-number", "pr-title", "url", "branch", "head", "checks-json"):
             parser.add_argument(f"--{name}")
+        parser.add_argument("--plan", action="store_true", help="validate policy only; no effects")
         args = parser.parse_args()
+        import sys
+        sys.dont_write_bytecode = True
+        from operational_policy import guard
+        guard(args.root, "notify", "--plan" in sys.argv or getattr(args, "dry_run", False))
         if not args.not_ready:
             required = ("event_key", "repository", "pr_number", "pr_title", "url", "branch", "head", "checks_json")
             missing = [name.replace("_", "-") for name in required if not getattr(args, name)]
@@ -3707,6 +3760,7 @@ templates:
     import re
     import subprocess
     import sys
+    sys.dont_write_bytecode = True
     import tempfile
     from datetime import datetime, timezone
     from pathlib import Path
@@ -4926,7 +4980,12 @@ templates:
         parser.add_argument("--pr-json-file", type=Path, help="Fixture for a one-ticket test board")
         parser.add_argument("--dry-run", action="store_true", help="Validate exception evidence without notification or transition")
         parser.add_argument("--exceptions-only", action="store_true", help="Evaluate only explicit exception delivery classes")
+        parser.add_argument("--plan", action="store_true", help="validate policy only; no effects")
         args = parser.parse_args()
+        import sys
+        sys.dont_write_bytecode = True
+        from operational_policy import guard
+        guard(args.root, "sync", "--plan" in sys.argv or getattr(args, "dry_run", False))
         if args.dry_run and not args.exceptions_only:
             raise ValueError("--dry-run requires --exceptions-only")
 
@@ -5372,7 +5431,12 @@ templates:
         parser.add_argument("--attempt-id")
         parser.add_argument("--maintenance-plan", type=Path)
         parser.add_argument("--approved-plan-sha256")
+        parser.add_argument("--plan", action="store_true", help="validate policy only; no effects")
         args = parser.parse_args()
+        import sys
+        sys.dont_write_bytecode = True
+        from operational_policy import guard
+        policy = guard(args.root, "deploy", "--plan" in sys.argv or getattr(args, "dry_run", False))
         if bool(args.maintenance_plan) != bool(args.approved_plan_sha256):
             raise ValueError(
                 "--maintenance-plan and --approved-plan-sha256 must be supplied together"
@@ -5380,8 +5444,15 @@ templates:
         root = args.root.resolve()
         ticket_ids = sorted(set(args.ticket))
         records, repositories = [], set()
+        selected = []
         for ticket_id in ticket_ids:
             url, repository, number = ticket_pr(ticket_path(root, ticket_id))
+            if repository not in policy["repositories"]:
+                raise ValueError("selected deployment ticket repository not authorized")
+            selected.append((ticket_id, url, repository, number))
+        if len({item[2] for item in selected}) != 1:
+            raise ValueError("cross-repository deployment batches are not allowed")
+        for ticket_id, url, repository, number in selected:
             data = pr_data(url, number, args.pr_fixture_dir)
             commit = str((data.get("mergeCommit") or {}).get("oid") or "").lower()
             if str(data.get("state") or "").upper() != "MERGED" or not SHA_RE.fullmatch(commit):
@@ -5958,6 +6029,7 @@ templates:
     import shutil
     import subprocess
     import sys
+    sys.dont_write_bytecode = True
     import tempfile
     import unittest
     from pathlib import Path
@@ -6243,6 +6315,7 @@ templates:
     import os
     import subprocess
     import sys
+    sys.dont_write_bytecode = True
     import tempfile
     from pathlib import Path
 
@@ -6630,6 +6703,7 @@ templates:
     import os
     import subprocess
     import sys
+    sys.dont_write_bytecode = True
     import tempfile
     from pathlib import Path
 
@@ -7911,6 +7985,7 @@ templates:
     import os
     import subprocess
     import sys
+    sys.dont_write_bytecode = True
     import tempfile
     import unittest
     from pathlib import Path
@@ -8262,6 +8337,7 @@ templates:
     import os
     import re
     import sys
+    sys.dont_write_bytecode = True
     import tempfile
     from datetime import datetime, timezone
     from pathlib import Path
@@ -8378,6 +8454,11 @@ templates:
         parser.add_argument("--comment", default="")
         parser.add_argument("--synchronizer-owned", action="store_true", help=argparse.SUPPRESS)
         args = parser.parse_args()
+        import sys
+        sys.dont_write_bytecode = True
+        from operational_policy import guard
+        if args.to_lane == "done":
+            guard(args.root, "closeout")
 
         root = Path(args.root).resolve()
         if args.to_lane == "done" and not (
@@ -8481,21 +8562,16 @@ templates:
     import stat
     import subprocess
     import sys
+    sys.dont_write_bytecode = True
     import time
     from dataclasses import asdict, dataclass
     from pathlib import Path
     from typing import Iterable
 
-    DEFAULT_TEAM_ROOT = Path("/home/control/.openclaw/workspace-development-team")
-    DEFAULT_RELEASE_ROOT = Path("/home/control/.local/share/albert-cloud-releases")
-    DEFAULT_SUCCESS_ROOT = DEFAULT_TEAM_ROOT / "shared-context/deployments/success"
-    DEFAULT_REPOSITORIES = (
-        Path("/home/control/albert-cloud"),
-        Path("/home/control/clawkitchen"),
-        Path("/home/control/ClawRecipes"),
-        Path("/home/control/JIGGA"),
-        Path("/home/control/.openclaw/workspace/hmx-scheduling"),
-    )
+    DEFAULT_TEAM_ROOT = Path(__file__).resolve().parent.parent
+    DEFAULT_RELEASE_ROOT = None
+    DEFAULT_SUCCESS_ROOT = None
+    DEFAULT_REPOSITORIES = ()
     DEFAULT_RELEASE_GRACE_SECONDS = 6 * 60 * 60
     FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
     TICKET_ID = re.compile(r"(?<!\d)(\d{4})(?!\d)")
@@ -8862,8 +8938,8 @@ templates:
         parser.add_argument("--json", action="store_true")
         parser.add_argument("--repo", action="append", help="repository to inspect; repeatable")
         parser.add_argument("--team-root", default=str(DEFAULT_TEAM_ROOT))
-        parser.add_argument("--release-root", default=str(DEFAULT_RELEASE_ROOT))
-        parser.add_argument("--success-root", default=str(DEFAULT_SUCCESS_ROOT))
+        parser.add_argument("--release-root", default=None)
+        parser.add_argument("--success-root", default=None)
         parser.add_argument("--live-release")
         parser.add_argument("--rollback-release")
         parser.add_argument(
@@ -8872,6 +8948,26 @@ templates:
         )
         parser.add_argument("--skip-process-check", action="store_true", help=argparse.SUPPRESS)
         args = parser.parse_args()
+        from operational_policy import guard, canonical, allowed_worktree
+        policy = guard(args.team_root, "retention")
+        if args.skip_process_check or args.live_release or args.rollback_release or args.release_grace_seconds != DEFAULT_RELEASE_GRACE_SECONDS:
+            raise ValueError("retention safety overrides are not authorized")
+        if args.repo and set(args.repo) != set(policy["repositories"].values()):
+            raise ValueError("repository roots differ from operational policy")
+        args.repo = list(policy["repositories"].values())
+        for option, key in (("release_root", "releaseRoot"), ("success_root", "successRoot")):
+            if getattr(args, option) not in (None, policy[key]):
+                raise ValueError("retention root differs from operational policy")
+            setattr(args, option, policy[key])
+        # Registration files are read directly: no Git subprocess or index refresh in plan.
+        for checkout in args.repo:
+            for registration in (Path(checkout) / ".git/worktrees").glob("*/gitdir"):
+                canonical(str(registration))
+                candidate = canonical(str(Path(registration.read_text().strip()).parent))
+                if not allowed_worktree(policy, candidate):
+                    raise ValueError("registered worktree outside authorized roots")
+        if not args.apply:
+            guard(args.team_root, "retention", plan=True)
 
         team_root = Path(args.team_root).resolve()
         release_root = Path(args.release_root).resolve()
@@ -8895,7 +8991,9 @@ templates:
 
             for repository in inspected_repositories:
                 for record in registered_worktrees(repository):
-                    path = Path(record["worktree"]).resolve()
+                    path = canonical(record["worktree"])
+                    if path != repository and not allowed_worktree(policy, path):
+                        raise ValueError("registered worktree outside authorized roots")
                     entry = classify(
                         repository,
                         path,
@@ -8931,6 +9029,8 @@ templates:
                                 release_grace_seconds=args.release_grace_seconds,
                             )
                         if entry.decision == "remove":
+                            if not allowed_worktree(policy, entry.path):
+                                raise ValueError("worktree no longer within authorized roots")
                             result = git(
                                 repository,
                                 "worktree",
@@ -9036,39 +9136,41 @@ templates:
       ],
       "repositories": {
         "JIGGAI/albert": {
+          "enabled": false,
           "environment": "production",
           "defaultBranch": "main",
-          "workingDirectory": "/home/control/albert",
+          "workingDirectory": "<configure-runtime-repository>",
           "expectedRevisionCommand": [
-            "/home/control/.openclaw/workspace-development-team/scripts/albert-runtime-release-adapter.py",
+            "{{teamDir}}/scripts/albert-runtime-release-adapter.py",
             "expected"
           ],
           "deployCommand": [
-            "/home/control/.openclaw/workspace-development-team/scripts/albert-runtime-release-adapter.py",
+            "{{teamDir}}/scripts/albert-runtime-release-adapter.py",
             "deploy",
             "{revision}"
           ],
           "deployedRevisionCommand": [
-            "/home/control/.openclaw/workspace-development-team/scripts/albert-runtime-release-adapter.py",
+            "{{teamDir}}/scripts/albert-runtime-release-adapter.py",
             "deployed"
           ],
           "healthCommand": [
-            "/home/control/.openclaw/workspace-development-team/scripts/albert-runtime-release-adapter.py",
+            "{{teamDir}}/scripts/albert-runtime-release-adapter.py",
             "health"
           ],
           "timeoutSeconds": 3600,
           "jobReference": "ghcr.io/jiggai/albert immutable runtime publication"
         },
         "JIGGAI/albert-cloud": {
+          "enabled": false,
           "environment": "production",
           "defaultBranch": "main",
-          "workingDirectory": "/home/control/albert-cloud",
+          "workingDirectory": "<configure-cloud-repository>",
           "expectedRevisionCommand": [
-            "/home/control/.openclaw/workspace-development-team/scripts/albert-release-adapter.py",
+            "{{teamDir}}/scripts/albert-release-adapter.py",
             "expected"
           ],
           "deployCommand": [
-            "/home/control/.openclaw/workspace-development-team/scripts/albert-release-adapter.py",
+            "{{teamDir}}/scripts/albert-release-adapter.py",
             "deploy",
             "{revision}"
           ],
@@ -9079,20 +9181,21 @@ templates:
             "{approvedPlanSha256}"
           ],
           "deployedRevisionCommand": [
-            "/home/control/.openclaw/workspace-development-team/scripts/albert-release-adapter.py",
+            "{{teamDir}}/scripts/albert-release-adapter.py",
             "deployed"
           ],
           "healthCommand": [
-            "/home/control/.openclaw/workspace-development-team/scripts/albert-release-adapter.py",
+            "{{teamDir}}/scripts/albert-release-adapter.py",
             "health"
           ],
           "timeoutSeconds": 1800,
           "jobReference": "albert-local-production"
         },
         "JIGGAI/seven-dev-team-ops": {
+          "enabled": false,
           "environment": "production",
           "defaultBranch": "main",
-          "workingDirectory": "/home/control/.openclaw/workspace-development-team",
+          "workingDirectory": "{{teamDir}}",
           "expectedRevisionCommand": [
             "sh",
             "-c",
@@ -9119,6 +9222,8 @@ templates:
       }
     }
   team.shared_context_RELEASE_DEPLOYMENT_md: |
+    Operational safety prerequisite: PR synchronization, deployment, merge, notifications, Done closeout and retention are DISABLED until the operator configures shared-context/operational-policy.json. Validate with the relevant helper --plan first; a denied gate skips only that operational step. Continue independent ticket triage, QA and non-Done handoffs. Never enable policy or infer host paths on behalf of a scheduled run. All operational commands below are conditional on this gate.
+
     # Release deployment gate
 
     After an authorized merge, deployment must succeed before `pr-state-sync.py` sends the completion email or moves a ticket to Done.
@@ -9213,6 +9318,8 @@ templates:
       }
     }
   team.shared_context_WORKFLOW_RULES_md: |
+    Operational safety prerequisite: PR synchronization, deployment, merge, notifications, Done closeout and retention are DISABLED until the operator configures shared-context/operational-policy.json. Validate with the relevant helper --plan first; a denied gate skips only that operational step. Continue independent ticket triage, QA and non-Done handoffs. Never enable policy or infer host paths on behalf of a scheduled run. All operational commands below are conditional on this gate.
+
     # WORKFLOW RULES - Development Team
 
     ## Critical PR Workflow (NON-NEGOTIABLE)
@@ -9281,7 +9388,169 @@ templates:
     - Ticket moved to `work/done/` only by the synchronizer.
 
     ## Remember
+  team.scripts_operational_policy_py: |
+    """Fail-closed deployment/closeout/retention authority. No writes or subprocesses."""
+    import json
+    import os
+    import re
+    from pathlib import Path
+
+    OPERATIONS = {"sync", "deploy", "merge", "notify", "closeout", "retention", "adapter"}
+
+
+    def canonical(value):
+        if not isinstance(value, str) or not value or not Path(value).is_absolute():
+            raise ValueError("operational policy requires explicit absolute paths")
+        path = Path(value)
+        if str(path) != value or ".." in path.parts or path.resolve() != path:
+            raise ValueError("operational policy rejects noncanonical paths and symlinks")
+        return path
+
+
+    def load(root, operation):
+        root = canonical(str(root))
+        installed = Path(__file__).resolve().parent.parent
+        if root != installed:
+            raise ValueError("operational team root differs from installed entrypoint")
+        policy_path = root / "shared-context/operational-policy.json"
+        canonical(str(policy_path))
+        policy = json.loads(policy_path.read_text())
+        required = {"schemaVersion", "enabled", "teamRoot", "teamId", "environment", "authority", "operations", "repositories", "releaseRoot", "successRoot", "allowedWorktreeRoots", "adapterPaths"}
+        if not isinstance(policy, dict) or set(policy) != required or type(policy["schemaVersion"]) is not int or policy["schemaVersion"] != 1 or policy["enabled"] is not True:
+            raise ValueError("operational policy missing, disabled, malformed or obsolete")
+        if policy["teamRoot"] != str(root) or policy["teamId"] != "{{teamId}}":
+            raise ValueError("operational team identity mismatch")
+        if not isinstance(policy["environment"], str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", policy["environment"]):
+            raise ValueError("invalid operational environment")
+        if not isinstance(policy["authority"], str) or not policy["authority"].strip():
+            raise ValueError("explicit operator authority is required")
+        ops = policy["operations"]
+        if not isinstance(ops, list) or not ops or any(not isinstance(x, str) or x not in OPERATIONS for x in ops) or operation not in ops:
+            raise ValueError("operation not authorized")
+        for key in ("releaseRoot", "successRoot"):
+            canonical(policy[key])
+        if policy["successRoot"] != str(root / "shared-context/deployments/success"):
+            raise ValueError("success evidence root mismatch")
+        roots = policy["allowedWorktreeRoots"]
+        if not isinstance(roots, list) or not roots:
+            raise ValueError("explicit allowed worktree roots required")
+        for value in roots:
+            if canonical(value) == Path("/"):
+                raise ValueError("filesystem root cannot authorize worktree deletion")
+        repos = policy["repositories"]
+        if not isinstance(repos, dict) or not repos:
+            raise ValueError("explicit repositories required")
+        for identity, value in repos.items():
+            if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", identity):
+                raise ValueError("invalid repository identity")
+            checkout = canonical(value)
+            metadata = canonical(str(checkout / ".git"))
+            if not metadata.is_dir():
+                raise ValueError("repository requires primary checkout metadata")
+            for base, dirs, files in os.walk(metadata, followlinks=False):
+                for name in dirs + files:
+                    canonical(str(Path(base) / name))
+            # Read only: never git fetch, refresh index, acquire locks or invoke adapters.
+            import configparser
+            config = configparser.ConfigParser(interpolation=None)
+            config.read(checkout / ".git/config")
+            origin = config.get('remote "origin"', "url", fallback="")
+            if origin not in ("https://github.com/" + identity + ".git", "https://github.com/" + identity, "git@github.com:" + identity + ".git"):
+                raise ValueError("repository origin identity mismatch")
+        paths = policy["adapterPaths"]
+        if not isinstance(paths, dict):
+            raise ValueError("explicit adapter dependency mapping required")
+        for value in paths.values():
+            canonical(value)
+        # Validate every configured adapter before a board-wide operation can do anything.
+        config_path = root / "shared-context/deployment-adapters.json"
+        canonical(str(config_path))
+        adapters = json.loads(config_path.read_text()).get("repositories", {})
+        for identity, adapter in adapters.items():
+            if adapter.get("enabled") is False:
+                continue
+            if identity not in repos or adapter.get("workingDirectory") != repos[identity] or adapter.get("environment") != policy["environment"]:
+                raise ValueError("adapter repository/environment mismatch")
+        for ticket in (root / "work/testing").glob("*.md"):
+            canonical(str(ticket))
+            for identity in re.findall(r"https://github.com/([^/\s]+/[^/\s]+)/pull/", ticket.read_text()):
+                if identity not in repos:
+                    raise ValueError("testing board contains unauthorized repository")
+        # Reject existing symlink escapes in all writable team state before any lock/write.
+        for directory in (root / "shared-context", root / "work", root / "notes"):
+            if directory.exists():
+                for base, dirs, files in os.walk(directory, followlinks=False):
+                    for name in dirs + files:
+                        canonical(str(Path(base) / name))
+        dependencies = {"sync": {"deploy", "adapter", "notify", "closeout"}, "deploy": {"adapter", "notify"}, "merge": {"notify"}}
+        if not dependencies.get(operation, set()).issubset(set(ops)):
+            raise ValueError("downstream operational authority missing")
+        for name in ("scripts", "shared-context", "work", "notes"):
+            canonical(str(root / name))
+        return policy
+
+
+    def guard(root, operation, plan=False):
+        policy = load(root, operation)
+        if operation in {"adapter", "deploy", "sync"}:
+            for name in ("cloudRepository", "runtimeEnv", "backupRoot", "planRoot", "registryConfig", "runtimeRepository", "runtimeState"):
+                dependency(policy, name)
+            for name, identity in (("cloudRepository", "JIGGAI/albert-cloud"), ("runtimeRepository", "JIGGAI/albert")):
+                if policy["adapterPaths"][name] != policy["repositories"].get(identity):
+                    raise ValueError("adapter dependency repository identity mismatch")
+        if plan:
+            print(json.dumps({"mode": "plan", "operation": operation, "teamRoot": policy["teamRoot"], "repositories": policy["repositories"], "effects": []}, sort_keys=True))
+            raise SystemExit(0)
+        return policy
+
+
+    def dependency(policy, name):
+        value = policy["adapterPaths"].get(name)
+        if value is None:
+            raise ValueError("missing explicit adapter dependency: " + name)
+        path = canonical(value)
+        if name in {"cloudRepository", "runtimeRepository", "registryConfig"} and not path.is_dir():
+            raise ValueError("adapter input directory missing: " + name)
+        if name == "registryConfig":
+            if not canonical(str(path / "config.json")).is_file():
+                raise ValueError("registry configuration file missing")
+        if name == "runtimeEnv":
+            if not path.is_file() or path.stat().st_mode & 0o077:
+                raise ValueError("runtime environment must be an existing private file")
+        if name in {"backupRoot", "planRoot"} and path.exists() and not path.is_dir():
+            raise ValueError("adapter output root is not a directory")
+        if name == "runtimeState" and path.exists() and not path.is_file():
+            raise ValueError("runtime state is not a file")
+        return path
+
+
+    def allowed_worktree(policy, value):
+        candidate = canonical(str(value))
+        return any(candidate != canonical(root) and candidate.is_relative_to(canonical(root)) for root in policy["allowedWorktreeRoots"])
+  team.operational_policy_json: |
+    {
+      "schemaVersion": 1,
+      "enabled": false,
+      "teamRoot": "{{teamDir}}",
+      "teamId": "{{teamId}}",
+      "environment": "",
+      "authority": "",
+      "operations": [],
+      "repositories": {},
+      "releaseRoot": "",
+      "successRoot": "{{teamDir}}/shared-context/deployments/success",
+      "allowedWorktreeRoots": [],
+      "adapterPaths": {}
+    }
 files:
+  - path: scripts/operational_policy.py
+    template: team.scripts_operational_policy_py
+    scope: team
+    mode: overwrite
+  - path: shared-context/operational-policy.json
+    template: team.operational_policy_json
+    scope: team
+    mode: createOnly
   - path: SOUL.md
     template: soul
     mode: createOnly
