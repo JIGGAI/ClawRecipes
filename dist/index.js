@@ -33,6 +33,332 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
+// src/lib/helper-generation.ts
+var HELPER_LAUNCHER, HELPER_STORAGE_PYTHON, HELPER_INSTALL_PYTHON, HELPER_SCAFFOLD_PYTHON;
+var init_helper_generation = __esm({
+  "src/lib/helper-generation.ts"() {
+    "use strict";
+    HELPER_LAUNCHER = String.raw`#!/usr/bin/env python3
+# recipes-helper-generation-v1; ticket-transition-v1
+import os, sys, json, hashlib, fcntl, stat, types, builtins
+from pathlib import Path
+sys.dont_write_bytecode = True
+_root = Path(__file__).absolute().parent.parent
+_store = _root / "scripts" / ".ticket-helper"
+def _regular(p):
+    for part in [*reversed(p.parents), p]:
+        s = part.lstat()
+        if stat.S_ISLNK(s.st_mode) or (stat.S_ISREG(s.st_mode) and s.st_nlink != 1):
+            raise ValueError("Linked helper storage rejected")
+    if not p.is_file(): raise ValueError("Regular helper file required")
+def _read(p):
+    _regular(p)
+    return p.read_bytes()
+_regular(_store / "admission.lock")
+_helper_lease = os.open(_store / "admission.lock", os.O_RDONLY | os.O_NOFOLLOW)
+try:
+    fcntl.flock(_helper_lease, fcntl.LOCK_SH | fcntl.LOCK_NB)
+except BlockingIOError:
+    raise RuntimeError("HELPER_BUSY: installation admission closed; retry later")
+_record = json.loads(_read(_store / "current.json"))
+if _record.get("contract") != "helper-generation-v1": raise ValueError("Unsupported helper generation")
+_id = _record["generation"]
+if len(_id) != 64 or any(c not in "0123456789abcdef" for c in _id): raise ValueError("Invalid generation")
+if set(_record["files"]) != {"ticket-transition.py", "operational_policy.py"}: raise ValueError("Incomplete helper closure")
+_directory = _store / "generations" / _id
+_bytes = {name: _read(_directory / name) for name in _record["files"]}
+if any(hashlib.sha256(data).hexdigest() != _record["files"][name] for name, data in _bytes.items()):
+    raise ValueError("Helper digest mismatch")
+_expected_id = hashlib.sha256(json.dumps(_record["files"], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+if _expected_id != _id: raise ValueError("Generation identity mismatch")
+_activation = _record["activationId"]
+if len(_activation) != 32 or any(c not in "0123456789abcdef" for c in _activation): raise ValueError("Invalid activation identity")
+# A conservative persisted use marker forbids rollback even after capabilities.
+_used = _store / ("used-" + _activation)
+try:
+    _fd = os.open(_used, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+except FileExistsError:
+    _regular(_used)
+    _fd = os.open(_used, os.O_RDONLY | os.O_NOFOLLOW)
+os.fsync(_fd); os.close(_fd)
+_fd = os.open(_store, os.O_RDONLY | os.O_DIRECTORY); os.fsync(_fd); os.close(_fd)
+# Compile pinned bytes with the historical logical filename: the released policy
+# deliberately validates __file__'s team root. No mutable dependency path import.
+_policy = types.ModuleType("operational_policy")
+_policy.__file__ = str(_root / "scripts" / "operational_policy.py")
+exec(compile(_bytes["operational_policy.py"], _policy.__file__, "exec"), _policy.__dict__)
+def _pinned_import(name, globals=None, locals=None, fromlist=(), level=0):
+    if name == "operational_policy" and level == 0: return _policy
+    return builtins.__import__(name, globals, locals, fromlist, level)
+_builtins = dict(vars(builtins))
+_builtins["__import__"] = _pinned_import
+_module = {"__file__": str(_root / "scripts" / "ticket-transition.py"), "__name__": "_pinned_ticket_helper", "_helper_lease": _helper_lease, "__builtins__": _builtins}
+exec(compile(_bytes["ticket-transition.py"], _module["__file__"], "exec"), _module)
+transition_locked = _module["transition_locked"]
+reconcile_locked = _module["reconcile_locked"]
+if __name__ == "__main__":
+    raise SystemExit(_module["main"]())
+`;
+    HELPER_STORAGE_PYTHON = String.raw`
+def check(p, missing=False):
+    for part in [*reversed(p.parents), p]:
+        try: s = part.lstat()
+        except FileNotFoundError:
+            if missing: continue
+            raise
+        if stat.S_ISLNK(s.st_mode) or (stat.S_ISREG(s.st_mode) and s.st_nlink != 1): raise ValueError("Linked helper storage rejected")
+        if not (stat.S_ISREG(s.st_mode) or stat.S_ISDIR(s.st_mode)): raise ValueError("Unsupported helper storage")
+def read_optional(p):
+    check(p, True)
+    try: return p.read_bytes()
+    except FileNotFoundError: return None
+def syncdir(p):
+    fd = os.open(p, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try: os.fsync(fd)
+    finally: os.close(fd)
+def mkdir_durable(p):
+    check(p, True); p.mkdir(exist_ok=True)
+    # Sync even existing entries: a prior attempt may have stopped before fsync.
+    syncdir(p); syncdir(p.parent)
+def atomic(p, data, mode=0o600):
+    check(p, True)
+    fd, tmp = tempfile.mkstemp(prefix=".publish-", dir=p.parent)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(data); out.flush(); os.fchmod(out.fileno(), mode); os.fsync(out.fileno())
+        os.replace(tmp, p); syncdir(p.parent)
+    finally:
+        if os.path.exists(tmp): os.unlink(tmp)
+def lock(p, create=False):
+    check(p, create)
+    fd = os.open(p, os.O_RDWR | os.O_NOFOLLOW | (os.O_CREAT if create else 0), 0o600)
+    try:
+        try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("HELPER_BUSY: active readers or board writer; nothing published")
+        os.fsync(fd); syncdir(p.parent)
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+`;
+    HELPER_INSTALL_PYTHON = String.raw`import os, sys, json, hashlib, fcntl, stat, tempfile, shutil, uuid, ast
+from pathlib import Path
+sys.dont_write_bytecode = True
+root = Path(os.path.abspath(sys.argv[1]))
+request = json.loads(sys.argv[2])
+bundle = json.loads(sys.argv[3])
+` + "LAUNCHER = " + JSON.stringify(HELPER_LAUNCHER) + String.raw`
+CONTRACT = "helper-generation-v1"
+NAMES = {"ticket-transition.py", "operational_policy.py"}
+scripts = root / "scripts"
+store = scripts / ".ticket-helper"
+launcher = scripts / "ticket-transition.py"
+current = store / "current.json"
+def digest(data): return hashlib.sha256(data).hexdigest()
+def encoded(value): return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+` + HELPER_STORAGE_PYTHON + String.raw`
+
+def snapshot():
+    raw = read_optional(current)
+    old_launcher = read_optional(launcher)
+    return raw, old_launcher
+
+def validate_record(raw):
+    value = json.loads(raw)
+    if not isinstance(value, dict) or value.get("contract") != CONTRACT or set(value.get("files", {})) != NAMES: raise ValueError("Invalid current manifest")
+    if digest(encoded(value["files"])) != value.get("generation"): raise ValueError("Invalid generation identity")
+    activation = value.get("activationId", "")
+    if len(activation) != 32 or any(c not in "0123456789abcdef" for c in activation): raise ValueError("Invalid activation identity")
+    verify_generation(value)
+    return value
+
+def verify_generation(value):
+    if not isinstance(value, dict) or set(value.get("files", {})) != NAMES:
+        raise ValueError("Incomplete generation manifest")
+    if digest(encoded(value["files"])) != value.get("generation"):
+        raise ValueError("Invalid generation identity")
+    for name in NAMES:
+        data = read_optional(store / "generations" / value["generation"] / name)
+        if data is None or digest(data) != value["files"][name]: raise ValueError("Generation digest mismatch")
+
+def assert_legacy_absent(old_launcher):
+    if old_launcher is not None and old_launcher != LAUNCHER.encode():
+        raise ValueError("LEGACY_READERS_UNFENCED: refusing unmanaged launcher; no force adoption")
+    if read_optional(scripts / "operational_policy.py") is not None:
+        raise ValueError("LEGACY_READERS_UNFENCED: standalone dependency is not generation-pinned")
+
+def preconditions(raw, old_launcher):
+    for key, data in [("expectedRevision", raw), ("expectedLauncherSha256", old_launcher)]:
+        if key not in request or request[key] != (digest(data) if data is not None else None):
+            raise ValueError("CONFLICT: " + key + " changed; inspect and review before retry")
+
+def stage():
+    if set(bundle) != NAMES or any(not isinstance(v, str) or not v for v in bundle.values()): raise ValueError("Incomplete helper dependency closure")
+    for name, content in bundle.items():
+        tree = ast.parse(content, filename=name)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                modules = [item.name.split(".")[0] for item in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                if node.level: raise ValueError("Relative helper dependency is not declared")
+                modules = [(node.module or "").split(".")[0]]
+            else: modules = []
+            if any(module not in sys.stdlib_module_names and module != "operational_policy" for module in modules):
+                raise ValueError("Undeclared helper dependency")
+            if "importlib" in modules or (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "__import__"):
+                raise ValueError("Dynamic helper dependency requires a new reviewed closure")
+        compile(tree, name, "exec")
+    functions = {n.name for n in ast.parse(bundle["ticket-transition.py"]).body if isinstance(n, ast.FunctionDef)}
+    if not {"transition_locked", "reconcile_locked", "main"} <= functions: raise ValueError("Missing helper contract")
+    files = {name: digest(content.encode()) for name, content in bundle.items()}
+    generation = digest(encoded(files))
+    generations = store / "generations"
+    mkdir_durable(generations)
+    destination = generations / generation
+    if destination.exists():
+        verify_generation({"generation": generation, "files": files})
+    else:
+        tmp = Path(tempfile.mkdtemp(prefix=".stage-", dir=generations))
+        try:
+            for name, content in bundle.items(): atomic(tmp / name, content.encode(), 0o444)
+            syncdir(tmp); os.rename(tmp, destination); syncdir(generations)
+        finally:
+            if tmp.exists(): shutil.rmtree(tmp)
+    return {"generation": generation, "files": files}
+
+def inspect_state(raw, old_launcher):
+    result = {"ok": True, "contract": CONTRACT, "operation": "inspect", "root": str(root), "revision": digest(raw) if raw is not None else None, "launcherSha256": digest(old_launcher) if old_launcher is not None else None, "managed": False, "healthy": False, "healthScope": "manifest-and-launcher", "state": "recovery-required", "generation": None, "rollbackTarget": {"available": False, "reason": "No validated current manifest"}}
+    if raw is None:
+        if old_launcher == LAUNCHER.encode(): result["error"] = "Managed manifest missing"
+        elif old_launcher is not None: result["state"] = "unmanaged"
+        elif read_optional(scripts / "operational_policy.py") is not None: result["state"] = "unmanaged"
+        else: result.update(state="unprovisioned", healthy=True)
+        return result
+    try:
+        record = validate_record(raw)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        result["error"] = "Invalid current manifest: " + str(error)
+        return result
+    result["generation"] = record["generation"]
+    previous = record.get("previous")
+    if previous is None:
+        result["rollbackTarget"] = {"available": False, "reason": "No previous generation"}
+    else:
+        try:
+            if not isinstance(previous, dict) or set(previous) != {"generation", "files"}: raise ValueError("Invalid rollback manifest")
+            verify_generation(previous)
+            result["rollbackTarget"] = {"available": True, "generation": previous["generation"]}
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            result["rollbackTarget"] = {"available": False, "reason": str(error)}
+    if old_launcher is None:
+        result.update(state="incomplete-publication", error="Manifest published without launcher")
+    elif old_launcher != LAUNCHER.encode():
+        result["error"] = "Manifest and launcher do not match managed contract"
+    else:
+        result.update(state="managed", managed=True, healthy=True)
+    return result
+
+def main():
+    if set(request) - {"operation", "expectedRevision", "expectedLauncherSha256"}: raise ValueError("Unknown installer request fields")
+    op = request.get("operation")
+    if op not in {"inspect", "install", "rollback"}: raise ValueError("Unsupported helper operation")
+    check(root)
+    if not root.is_dir(): raise ValueError("Existing resolved workspace root required")
+    raw, old_launcher = snapshot()
+    if op == "inspect":
+        print(json.dumps(inspect_state(raw, old_launcher)))
+        return
+    # Legacy refusal happens before creating directories or locks. No asserted
+    # operator boolean or process snapshot can stand in for pre-import admission.
+    assert_legacy_absent(old_launcher)
+    preconditions(raw, old_launcher)
+    mkdir_durable(scripts)
+    mkdir_durable(store)
+    initializing = raw is None and old_launcher is None
+    if raw is None and old_launcher is not None: raise ValueError("Managed manifest missing; no automatic reinitialization")
+    admission = lock(store / "admission.lock", create=initializing)
+    board = None
+    try:
+        raw, old_launcher = snapshot()
+        assert_legacy_absent(old_launcher); preconditions(raw, old_launcher)
+        record = validate_record(raw) if raw is not None else None
+        shared = root / "shared-context"
+        mkdir_durable(shared)
+        # Nonblocking acquisition avoids inverse-order deadlock with graph
+        # readers which take the board lock before loading the stable launcher.
+        board = lock(shared / ".ticket-board.lock", create=initializing)
+        if read_optional(shared / ".ticket-transition-journal.json") is not None:
+            raise ValueError("RECOVERY_REQUIRED: installer does not reconcile or roll back a board journal")
+        if op == "rollback":
+            if not record or not record.get("previous"): raise ValueError("No previous generation; rollback unavailable")
+            if read_optional(store / ("used-" + record["activationId"])) is not None: raise ValueError("GENERATION_USED: rollback requires a separately reviewed recovery plan")
+            target = record["previous"]
+            if not isinstance(target, dict) or set(target) != {"generation", "files"}: raise ValueError("Invalid rollback manifest")
+            verify_generation(target)
+        else:
+            target = stage()
+        if op == "install" and record and target["generation"] == record["generation"] and old_launcher is not None:
+            # CAS and both locks still apply. Preserve activation, use and previous.
+            preconditions(*snapshot())
+            print(json.dumps({"ok": True, "contract": CONTRACT, "operation": op, "root": str(root), "unchanged": True, "revision": digest(raw), "previousRevision": digest(raw), "generation": record["generation"], "files": record["files"], "launcherSha256": digest(old_launcher), "rollbackBeforeUseOnly": True}))
+            return
+        next_record = {"contract": CONTRACT, **target, "activationId": uuid.uuid4().hex, "previous": {"generation": record["generation"], "files": record["files"]} if record else None}
+        # Every admitted managed consumer is gone; new consumers fail BUSY before import.
+        # One durable manifest replacement commits the entire dependency closure.
+        preconditions(*snapshot())
+        atomic(current, encoded(next_record))
+        if old_launcher is None: atomic(launcher, LAUNCHER.encode(), 0o644)
+        persisted, installed_launcher = snapshot()
+        if persisted != encoded(next_record) or installed_launcher != LAUNCHER.encode(): raise ValueError("Publication readback mismatch; inspect before retry")
+        print(json.dumps({"ok": True, "contract": CONTRACT, "operation": op, "root": str(root), "unchanged": False, "revision": digest(persisted), "previousRevision": digest(raw) if raw is not None else None, "generation": target["generation"], "files": target["files"], "launcherSha256": digest(installed_launcher), "rollbackBeforeUseOnly": True}))
+    finally:
+        if board is not None: os.close(board)
+        os.close(admission)
+try:
+    main()
+except (OSError, ValueError, KeyError, TypeError, SyntaxError) as error:
+    print(str(error), file=sys.stderr)
+    sys.exit(2)
+`;
+    HELPER_SCAFFOLD_PYTHON = String.raw`import os, sys, json, fcntl, stat, tempfile
+from pathlib import Path
+` + "LAUNCHER = " + JSON.stringify(HELPER_LAUNCHER) + HELPER_STORAGE_PYTHON + String.raw`
+p = Path(sys.argv[1]).absolute()
+mode = sys.argv[2]
+def scaffold():
+    if p.parent.name != "scripts" or p.name not in {"ticket-transition.py", "operational_policy.py"} or mode not in {"createOnly", "overwrite"}:
+        raise ValueError("Invalid helper scaffold request")
+    root = p.parent.parent
+    check(root)
+    store = p.parent / ".ticket-helper"
+    current = store / "current.json"
+    mkdir_durable(p.parent); mkdir_durable(store)
+    def reserved():
+        return read_optional(current) is not None or read_optional(p.parent / "ticket-transition.py") == LAUNCHER.encode()
+    admission = lock(store / "admission.lock", create=not reserved())
+    try:
+        # A pointer, including an incomplete/malformed one, reserves both paths.
+        # Also reserve an orphaned stable launcher without trying to repair it.
+        if reserved():
+            if mode == "createOnly": return {"wrote": False, "reason": "exists"}
+            raise ValueError("Managed helper artifacts require recipes helper-install")
+        if mode == "createOnly" and read_optional(p) is not None:
+            return {"wrote": False, "reason": "exists"}
+        permissions = stat.S_IMODE(p.stat().st_mode) if read_optional(p) is not None else 0o644
+        atomic(p, sys.stdin.buffer.read(), permissions)
+        return {"wrote": True, "reason": "ok"}
+    finally:
+        os.close(admission)
+try:
+    print(json.dumps(scaffold()))
+except (OSError, ValueError) as error:
+    print(str(error), file=sys.stderr)
+    sys.exit(2)
+`;
+  }
+});
+
 // src/lib/fs-utils.ts
 async function fileExists(p) {
   try {
@@ -46,17 +372,42 @@ async function ensureDir(p) {
   await import_promises.default.mkdir(p, { recursive: true });
 }
 async function writeFileSafely(p, content, mode) {
+  const absolute = import_node_path.default.resolve(p);
+  const helperRoot = import_node_path.default.basename(import_node_path.default.dirname(absolute)) === "scripts" && ["ticket-transition.py", "operational_policy.py"].includes(import_node_path.default.basename(absolute));
+  if (absolute.split(import_node_path.default.sep).includes(".ticket-helper")) {
+    throw new Error("Managed helper artifacts require recipes helper-install");
+  }
+  if (helperRoot) {
+    return new Promise((resolve, reject) => {
+      const child = (0, import_node_child_process.execFile)("python3", ["-c", HELPER_SCAFFOLD_PYTHON, absolute, mode], { timeout: 3e4 }, (error, stdout, stderr) => {
+        if (error) {
+          reject(new Error(stderr.trim() || error.message));
+          return;
+        }
+        try {
+          resolve(JSON.parse(stdout));
+        } catch (parseError) {
+          reject(parseError);
+        }
+      });
+      child.stdin?.on("error", () => {
+      });
+      child.stdin?.end(content);
+    });
+  }
   if (mode === "createOnly" && await fileExists(p)) return { wrote: false, reason: "exists" };
   await ensureDir(import_node_path.default.dirname(p));
   await import_promises.default.writeFile(p, content, "utf8");
   return { wrote: true, reason: "ok" };
 }
-var import_node_path, import_promises;
+var import_node_path, import_promises, import_node_child_process;
 var init_fs_utils = __esm({
   "src/lib/fs-utils.ts"() {
     "use strict";
     import_node_path = __toESM(require("node:path"));
     import_promises = __toESM(require("node:fs/promises"));
+    import_node_child_process = require("node:child_process");
+    init_helper_generation();
   }
 });
 
@@ -1364,17 +1715,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path39) {
-      const ctrl = callVisitor(key, node, visitor, path39);
+    function visit_(key, node, visitor, path40) {
+      const ctrl = callVisitor(key, node, visitor, path40);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path39, ctrl);
-        return visit_(key, ctrl, visitor, path39);
+        replaceNode(key, path40, ctrl);
+        return visit_(key, ctrl, visitor, path40);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path39 = Object.freeze(path39.concat(node));
+          path40 = Object.freeze(path40.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = visit_(i, node.items[i], visitor, path39);
+            const ci = visit_(i, node.items[i], visitor, path40);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -1385,13 +1736,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path39 = Object.freeze(path39.concat(node));
-          const ck = visit_("key", node.key, visitor, path39);
+          path40 = Object.freeze(path40.concat(node));
+          const ck = visit_("key", node.key, visitor, path40);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path39);
+          const cv = visit_("value", node.value, visitor, path40);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -1412,17 +1763,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path39) {
-      const ctrl = await callVisitor(key, node, visitor, path39);
+    async function visitAsync_(key, node, visitor, path40) {
+      const ctrl = await callVisitor(key, node, visitor, path40);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path39, ctrl);
-        return visitAsync_(key, ctrl, visitor, path39);
+        replaceNode(key, path40, ctrl);
+        return visitAsync_(key, ctrl, visitor, path40);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path39 = Object.freeze(path39.concat(node));
+          path40 = Object.freeze(path40.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = await visitAsync_(i, node.items[i], visitor, path39);
+            const ci = await visitAsync_(i, node.items[i], visitor, path40);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -1433,13 +1784,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path39 = Object.freeze(path39.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path39);
+          path40 = Object.freeze(path40.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path40);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path39);
+          const cv = await visitAsync_("value", node.value, visitor, path40);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -1466,23 +1817,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path39) {
+    function callVisitor(key, node, visitor, path40) {
       if (typeof visitor === "function")
-        return visitor(key, node, path39);
+        return visitor(key, node, path40);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path39);
+        return visitor.Map?.(key, node, path40);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path39);
+        return visitor.Seq?.(key, node, path40);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path39);
+        return visitor.Pair?.(key, node, path40);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path39);
+        return visitor.Scalar?.(key, node, path40);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path39);
+        return visitor.Alias?.(key, node, path40);
       return void 0;
     }
-    function replaceNode(key, path39, node) {
-      const parent = path39[path39.length - 1];
+    function replaceNode(key, path40, node) {
+      const parent = path40[path40.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -2094,10 +2445,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path39, value) {
+    function collectionFromPath(schema, path40, value) {
       let v = value;
-      for (let i = path39.length - 1; i >= 0; --i) {
-        const k = path39[i];
+      for (let i = path40.length - 1; i >= 0; --i) {
+        const k = path40[i];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -2116,7 +2467,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path39) => path39 == null || typeof path39 === "object" && !!path39[Symbol.iterator]().next().done;
+    var isEmptyPath = (path40) => path40 == null || typeof path40 === "object" && !!path40[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -2146,11 +2497,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path39, value) {
-        if (isEmptyPath(path39))
+      addIn(path40, value) {
+        if (isEmptyPath(path40))
           this.add(value);
         else {
-          const [key, ...rest] = path39;
+          const [key, ...rest] = path40;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -2164,8 +2515,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path39) {
-        const [key, ...rest] = path39;
+      deleteIn(path40) {
+        const [key, ...rest] = path40;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -2179,8 +2530,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path39, keepScalar) {
-        const [key, ...rest] = path39;
+      getIn(path40, keepScalar) {
+        const [key, ...rest] = path40;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -2198,8 +2549,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path39) {
-        const [key, ...rest] = path39;
+      hasIn(path40) {
+        const [key, ...rest] = path40;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -2209,8 +2560,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path39, value) {
-        const [key, ...rest] = path39;
+      setIn(path40, value) {
+        const [key, ...rest] = path40;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -4725,9 +5076,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path39, value) {
+      addIn(path40, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path39, value);
+          this.contents.addIn(path40, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -4802,14 +5153,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path39) {
-        if (Collection.isEmptyPath(path39)) {
+      deleteIn(path40) {
+        if (Collection.isEmptyPath(path40)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path39) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path40) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -4824,10 +5175,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path39, keepScalar) {
-        if (Collection.isEmptyPath(path39))
+      getIn(path40, keepScalar) {
+        if (Collection.isEmptyPath(path40))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path39, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path40, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -4838,10 +5189,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path39) {
-        if (Collection.isEmptyPath(path39))
+      hasIn(path40) {
+        if (Collection.isEmptyPath(path40))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path39) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path40) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -4858,13 +5209,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path39, value) {
-        if (Collection.isEmptyPath(path39)) {
+      setIn(path40, value) {
+        if (Collection.isEmptyPath(path40)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path39), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path40), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path39, value);
+          this.contents.setIn(path40, value);
         }
       }
       /**
@@ -6825,9 +7176,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path39) => {
+    visit.itemAtPath = (cst, path40) => {
       let item = cst;
-      for (const [field, index] of path39) {
+      for (const [field, index] of path40) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -6836,23 +7187,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path39) => {
-      const parent = visit.itemAtPath(cst, path39.slice(0, -1));
-      const field = path39[path39.length - 1][0];
+    visit.parentCollection = (cst, path40) => {
+      const parent = visit.itemAtPath(cst, path40.slice(0, -1));
+      const field = path40[path40.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path39, item, visitor) {
-      let ctrl = visitor(item, path39);
+    function _visit(path40, item, visitor) {
+      let ctrl = visitor(item, path40);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path39.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path40.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -6863,10 +7214,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path39);
+            ctrl = ctrl(item, path40);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path39) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path40) : ctrl;
     }
     exports2.visit = visit;
   }
@@ -8168,14 +8519,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs30 = this.flowScalar(this.type);
+              const fs31 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs30, sep: [] });
+                map.items.push({ start, key: fs31, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs30);
+                this.stack.push(fs31);
               } else {
-                Object.assign(it, { key: fs30, sep: [] });
+                Object.assign(it, { key: fs31, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -8303,13 +8654,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs30 = this.flowScalar(this.type);
+              const fs31 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs30, sep: [] });
+                fc.items.push({ start: [], key: fs31, sep: [] });
               else if (it.sep)
-                this.stack.push(fs30);
+                this.stack.push(fs31);
               else
-                Object.assign(it, { key: fs30, sep: [] });
+                Object.assign(it, { key: fs31, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -9634,7 +9985,7 @@ var import_promises5 = __toESM(require("node:fs/promises"));
 // src/lib/workflows/workflow-scheduler-lock.ts
 var import_promises4 = __toESM(require("node:fs/promises"));
 var import_node_path5 = __toESM(require("node:path"));
-var import_node_child_process = require("node:child_process");
+var import_node_child_process2 = require("node:child_process");
 var LOCK_HELPER = String.raw`import fcntl, os, sys, runpy
 from pathlib import Path
 sys.dont_write_bytecode = True
@@ -9665,7 +10016,7 @@ async function withWorkflowSchedulerLock(teamDir, fn) {
   await import_promises4.default.mkdir(dir, { recursive: true });
   if ((await import_promises4.default.lstat(dir)).isSymbolicLink()) throw new Error("Shared-context symlink is not allowed");
   const lock = import_node_path5.default.join(dir, ".ticket-board.lock");
-  const child = (0, import_node_child_process.spawn)("python3", ["-u", "-c", LOCK_HELPER, lock], { stdio: ["pipe", "pipe", "pipe"] });
+  const child = (0, import_node_child_process2.spawn)("python3", ["-u", "-c", LOCK_HELPER, lock], { stdio: ["pipe", "pipe", "pipe"] });
   let stderr = "";
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (chunk) => {
@@ -9968,8 +10319,8 @@ async function assertDispatchStorage(root, teamId) {
 }
 
 // index.ts
-var import_node_path32 = __toESM(require("node:path"));
-var import_promises27 = __toESM(require("node:fs/promises"));
+var import_node_path33 = __toESM(require("node:path"));
+var import_promises28 = __toESM(require("node:fs/promises"));
 var import_json5 = __toESM(require_lib());
 
 // src/lib/agent-config.ts
@@ -16027,6 +16378,42 @@ async function executeWorkspaceCleanup(plan, opts) {
   };
 }
 
+// src/handlers/helper-install.ts
+var import_promises27 = __toESM(require("node:fs/promises"));
+var import_node_path32 = __toESM(require("node:path"));
+init_recipe_frontmatter();
+init_helper_generation();
+async function bundledHelperFiles(pluginRoot, teamId) {
+  const { frontmatter } = parseFrontmatter(await import_promises27.default.readFile(import_node_path32.default.join(pluginRoot, "recipes/default/development-team.md"), "utf8"));
+  const files = frontmatter.files;
+  const templates = frontmatter.templates;
+  const bundle = {};
+  for (const name of ["ticket-transition.py", "operational_policy.py"]) {
+    const matches2 = files.filter((file) => file.path === "scripts/" + name);
+    if (matches2.length !== 1 || typeof templates[matches2[0].template] !== "string") throw new Error("Bundled helper closure unavailable");
+    bundle[name] = renderTemplate(templates[matches2[0].template], { teamId });
+  }
+  return bundle;
+}
+async function handleHelperInstall(api, opts) {
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(opts.teamId)) throw new Error("Invalid team id");
+  if (Buffer.byteLength(opts.requestJson, "utf8") > 4096) throw new Error("Helper request exceeds 4 KiB");
+  const request = JSON.parse(opts.requestJson);
+  if (!request || typeof request !== "object" || Array.isArray(request)) throw new Error("Helper request must be an object");
+  if (!["inspect", "install", "rollback"].includes(request.operation)) throw new Error("Unsupported helper operation");
+  const runtime = api.runtime?.system;
+  if (!runtime?.runCommandWithTimeout) throw new Error("Helper installation command runtime unavailable");
+  const root = opts.teamId === "main" ? resolveWorkspaceRoot(api) : resolveTeamDir(api, opts.teamId);
+  if (!api.rootDir && request.operation === "install") throw new Error("Installed plugin root unavailable");
+  const bundle = request.operation === "install" ? await bundledHelperFiles(api.rootDir, opts.teamId) : {};
+  const result = await runtime.runCommandWithTimeout(["python3", "-c", HELPER_INSTALL_PYTHON, root, opts.requestJson, JSON.stringify(bundle)], { cwd: root, timeoutMs: 3e4 });
+  if (result.code !== 0) throw new Error((result.stderr || result.stdout || "Helper installation failed").trim());
+  const receipt = JSON.parse(result.stdout);
+  if (receipt.ok !== true || receipt.contract !== "helper-generation-v1" || receipt.operation !== request.operation) throw new Error("Invalid helper installation receipt");
+  if (receipt.root !== import_node_path32.default.resolve(root)) throw new Error("Helper receipt workspace mismatch");
+  return { ...receipt, teamId: opts.teamId };
+}
+
 // index.ts
 function isRecord4(v) {
   return !!v && typeof v === "object" && !Array.isArray(v);
@@ -16104,8 +16491,8 @@ var recipesPlugin = {
         const reply = parseApprovalReply(text);
         if (!reply) return;
         const workspaceRoot = resolveCanonicalWorkspaceRoot(api);
-        const parent = import_node_path32.default.resolve(workspaceRoot, "..");
-        const roots = Array.from(/* @__PURE__ */ new Set([parent, workspaceRoot, import_node_path32.default.join(workspaceRoot, "workspace")]));
+        const parent = import_node_path33.default.resolve(workspaceRoot, "..");
+        const roots = Array.from(/* @__PURE__ */ new Set([parent, workspaceRoot, import_node_path33.default.join(workspaceRoot, "workspace")]));
         const channelHints = [
           c["channelId"],
           c["channel"],
@@ -16127,27 +16514,27 @@ var recipesPlugin = {
         const teamDirs = [];
         for (const root of roots) {
           try {
-            const entries = await import_promises27.default.readdir(root, { withFileTypes: true });
+            const entries = await import_promises28.default.readdir(root, { withFileTypes: true });
             for (const d of entries) {
-              if (d.isDirectory() && d.name.startsWith("workspace-")) teamDirs.push(import_node_path32.default.join(root, d.name));
+              if (d.isDirectory() && d.name.startsWith("workspace-")) teamDirs.push(import_node_path33.default.join(root, d.name));
             }
           } catch {
           }
         }
         let found = null;
         for (const teamDir of teamDirs) {
-          const teamId = import_node_path32.default.basename(teamDir).replace(/^workspace-/, "");
-          const runsDir = import_node_path32.default.join(teamDir, "shared-context", "workflow-runs");
+          const teamId = import_node_path33.default.basename(teamDir).replace(/^workspace-/, "");
+          const runsDir = import_node_path33.default.join(teamDir, "shared-context", "workflow-runs");
           let runIds = [];
           try {
-            runIds = (await import_promises27.default.readdir(runsDir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
+            runIds = (await import_promises28.default.readdir(runsDir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
           } catch {
             continue;
           }
           for (const runId of runIds) {
-            const approvalPath = import_node_path32.default.join(runsDir, runId, "approvals", "approval.json");
+            const approvalPath = import_node_path33.default.join(runsDir, runId, "approvals", "approval.json");
             try {
-              const raw = await import_promises27.default.readFile(approvalPath, "utf8");
+              const raw = await import_promises28.default.readFile(approvalPath, "utf8");
               const a = JSON.parse(raw);
               if (String(a?.code ?? "").trim().toUpperCase() === code && String(a?.status ?? "") === "pending") {
                 found = { teamId: String(a?.teamId ?? teamId), runId: String(a?.runId ?? runId), approvalPath };
@@ -16258,7 +16645,7 @@ var recipesPlugin = {
           "List (dry-run, default) or delete (with --yes) temporary test/scaffold team workspaces under your OpenClaw home directory"
         ).option("--yes", "Actually delete eligible workspaces").option("--prefix <prefix>", "Allowed team id prefix (repeatable)", (v, acc) => [...acc ?? [], v], []).option("--json", "Output JSON").action(async (options) => {
           const workspaceRoot = resolveWorkspaceRoot(api);
-          const rootDir = import_node_path32.default.resolve(workspaceRoot, "..");
+          const rootDir = import_node_path33.default.resolve(workspaceRoot, "..");
           const prefixes = Array.isArray(options.prefix) && options.prefix.length ? options.prefix : void 0;
           const plan = await planWorkspaceCleanup({ rootDir, prefixes });
           const yes = !!options.yes;
@@ -16502,6 +16889,9 @@ ${label} (${items.length})`);
             teamId: String(options.teamId ?? "")
           });
           console.log(JSON.stringify(res, null, 2));
+        });
+        cmd.command("helper-install").description("Inspect/install pinned helper generations; unmanaged legacy helpers fail closed").requiredOption("--team-id <teamId>", "Existing configured team id").requiredOption("--request-json <json>", "inspect, install or rollback with expected digests").action(async (options) => {
+          console.log(JSON.stringify(await handleHelperInstall(api, options)));
         });
         cmd.command("move-ticket").description("Move a ticket between backlog/in-progress/testing/done (updates Status: line)").requiredOption("--team-id <teamId>", "Team id").requiredOption("--ticket <ticket>", "Ticket id or number (e.g. 0007 or 0007-some-slug)").requiredOption("--to <stage>", "Destination stage: backlog|in-progress|testing|done").option("--completed", "When moving to done, add Completed: timestamp").option("--yes", "Skip confirmation").action(async (options) => {
           if (!options.teamId || !options.ticket || !options.to) throw new Error("--team-id, --ticket, and --to are required");
