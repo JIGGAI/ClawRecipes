@@ -1,3 +1,5 @@
+import { handleTicketService } from './src/lib/ticket-service';
+import { recordTicketDispatchResult } from './src/lib/workflows/ticket-dispatch';
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -626,6 +628,16 @@ const recipesPlugin = {
           });
 
         cmd
+          .command("ticket-service")
+          .description("Capability-gated optimistic ticket mutations under the shared board lock")
+          .requiredOption("--team-id <teamId>", "Team id")
+          .requiredOption("--contract <contract>", "Required: ticket-mutation-v1")
+          .requiredOption("--request-json <json>", "Bounded JSON request; no direct mutation fallback")
+          .action(async (options: { teamId: string; contract: string; requestJson: string }) => {
+            console.log(JSON.stringify(await handleTicketService(api, options), null, 2));
+          });
+
+        cmd
           .command("tickets")
           .description("List tickets for a team (backlog / in-progress / testing / done)")
           .requiredOption("--team-id <teamId>", "Team id")
@@ -684,7 +696,7 @@ const recipesPlugin = {
 
         workflows
           .command("runner-tick")
-          .description("Claim and execute up to N queued workflow runs in parallel (cron-friendly)")
+          .description("Admit eligible ticket scopes and schedule queued workflow nodes (no agent launch)")
           .requiredOption("--team-id <teamId>", "Team id (workspace-<teamId>)")
           .option("--concurrency <n>", "Max parallel active executions", (v: string) => Number(v))
           .option("--lease-seconds <n>", "Lease duration in seconds", (v: string) => Number(v))
@@ -695,6 +707,18 @@ const recipesPlugin = {
               leaseSeconds: typeof options.leaseSeconds === "number" ? options.leaseSeconds : undefined,
             });
             console.log(JSON.stringify(res, null, 2));
+          });
+
+        workflows
+          .command("ticket-result")
+          .description("Acknowledge first action, renew, or finish an admitted ticket scope (never closes ticket)")
+          .requiredOption("--team-id <teamId>", "Team id")
+          .requiredOption("--run-id <runId>", "Ticket dispatch run")
+          .requiredOption("--claim-token <token>", "Token returned by worker-tick")
+          .requiredOption("--outcome <outcome>", "started|renew|completed|blocked|failed")
+          .requiredOption("--evidence <text>", "Concrete first action or outcome evidence")
+          .action(async (options: { teamId: string; runId: string; claimToken: string; outcome: string; evidence: string }) => {
+            console.log(JSON.stringify(await recordTicketDispatchResult(api, options), null, 2));
           });
 
         workflows

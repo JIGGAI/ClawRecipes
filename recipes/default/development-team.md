@@ -50,6 +50,15 @@ cronJobs:
     delivery: none
     message: Read HEARTBEAT.md and execute its development-team Test checklist now. Independently verify the lowest-numbered test-owned ticket at its exact candidate head. Only after QA PASS, create or update one focused non-duplicate PR, record its URL/head, and hand the ticket to Lead via the locked transition command. Never merge a PR; Lead owns gated review and merge. Record only material state changes. If there is no actionable work, finish cleanly.
     enabledByDefault: true
+  - id: workflow-runner-loop
+    name: Dev-team durable ticket admission loop
+    schedule: "*/2 * * * *"
+    timezone: UTC
+    agentId: "{{teamId}}-workflow-runner"
+    timeoutSeconds: 120
+    delivery: none
+    enabledByDefault: false
+    message: Read HEARTBEAT.md and run the documented runner-tick. Scheduler-only admission; never execute tickets or start duplicate agents. Do not enable policy, change gates, merge, deploy, email, or run retention.
   - id: backup-work
     name: Backup dev-team tickets (every 24h)
     schedule: 0 0 * * *
@@ -95,6 +104,125 @@ agents:
     name: Workflow Runner
     tools: *a1
 templates:
+  ticket.dispatch.guide: |
+    # Durable ticket pickup (ticket dispatch v1)
+
+    This is an opt-in bridge into the existing workflow runner, run registry and agent
+    pull queues, not a second agent engine. Assignment is not activation or pickup.
+    The runner does not launch a session: existing supported scheduler role turns call
+    worker-tick and execute the returned scope in that same session. No shell/CLI
+    messaging fallback, notification-as-dispatch, or duplicate node worker is used.
+
+    ## Activation (operator owned, after reviewed release)
+
+    1. Quiesce all existing role turns and graph workers for this team; preserve jobs,
+       queues and tickets. Verify no active graph runs. Do not enable a second set of
+       role jobs. Update all five existing role payloads/HEARTBEATs together to the
+       claim-only contract below. Old autonomous backlog pickup must not coexist.
+    2. Verify installed Recipes exposes ticket-result and runner-tick's tickets receipt.
+       Installing this source is not authorization to deploy, merge, email or close
+       tickets. PR309 operational-policy defaults remain denied.
+    3. In the actual team root, create shared-context/ticket-dispatch.json explicitly:
+       {"version":1,"mode":"role-pull","concurrency":2,"leaseSeconds":1800}
+       Missing file preserves legacy mode. Invalid/unreadable policy is an error, never
+       a legacy fallback. Ticket lease is distinct from scheduler --lease-seconds 45.
+    4. Through supported scheduler configuration, enable the existing/addon runner
+       loop (the bundled development-team runner job is disabled by default).
+       Run: openclaw recipes workflows runner-tick --team-id TEAM --concurrency 2 --lease-seconds 45
+    5. Resume the existing five role jobs only. Verify admission, pickup, first action,
+       artifact and terminal outcome separately. A queued record is not execution.
+       Live activation, role capability grants and graph/worker quiescence are not
+       performed by this implementation.
+
+    ## Eligibility is an explicit Lead scoping decision
+
+    An active in-progress implementation-role or testing Test/Lead ticket needs all:
+
+        Actionability: active
+        Dispatch: ready
+        Dispatch Revision: prep-1
+        Dispatch Scope: source-linked schema draft only; no live reads/writes; independent QA pending
+        Dispatch Gate: ready
+        Dispatch Dependencies: none
+        Dispatch Approval: not-required
+
+    Dependencies are comma-separated exact canonical ticket numbers (e.g. 0001,0004),
+    each in Done; no prose interpretation or implicit dependency waiver. The Lead must
+    explicitly reconcile the scoped prerequisites with the parent ticket before using
+    none for a preparation slice. Keep parent acceptance/live safety gates intact.
+    Approval may be approved only with actual retained authorization; waiting/denied,
+    missing fields, blocked/date-gated/waiting Actionability, backlog and Done do not
+    admit work. The service does not authenticate an external approver from prose.
+    Do not use this metadata as a bypass of the operational-policy approval gates.
+
+    The immutable idempotency key is team + canonical ticket number + Dispatch Revision.
+    New scope, owner, QA handoff or retry needs a new Lead-approved revision. Changing
+    comments does not redispatch. Changed admission fields cancel an unclaimed scope;
+    reactivating it requires a new revision. Claimed scope remains fenced until the
+    holder reports terminal outcome, even if the board is reassigned meanwhile.
+    Global capacity counts queued, claimed and recovery-required scopes across ticks;
+    one outstanding scope per role. Approval waits are not admitted and consume none.
+
+    ## Existing role turn contract
+
+    When policy exists, the following supersedes legacy pickup steps:
+
+        openclaw recipes workflows worker-tick --team-id TEAM --agent-id TEAM-ROLE --limit 1 --worker-id CURRENT_SESSION_RUN_ID
+
+    Supply the current session/run identity as a cooperative attribution label. The
+    service checks only a nonempty caller-supplied label and a valid role queue; it does
+    NOT authenticate that label or prove which runtime session is executing. Operational
+    first-action proof still requires supported session inspection. On error stop
+    pickup and report an admission blocker, no legacy fallback. If no pickup is returned,
+    do not independently implement/review another ticket. Lead may still perform safe
+    board triage and gate refinement without executing unclaimed implementation work.
+    When pickup is returned, read the canonical ticket, recheck scope/gates, execute
+    only pickup.scope in this current role turn. Never spawn a duplicate worker. If a
+    new blocker or approval requirement is discovered, stop that scope, report blocked,
+    and retain all gates. Before the first substantive action, acknowledge:
+
+        openclaw recipes workflows ticket-result --team-id TEAM --run-id RUN --claim-token TOKEN --outcome started --evidence "concrete first action"
+
+    Renew before expiry with outcome renew and progress evidence. Finish with completed,
+    blocked or failed and a concrete artifact/evidence path. Completed means this scoped
+    work finished, NOT ticket Done or acceptance, PR merge, deploy, email, or parent
+    closeout. Use the guarded transition path for handoff and a new revision for review.
+    The token is a local fencing identifier, not an external credential; keep it in the
+    role run, do not post it externally.
+
+    ## Recovery and limits
+
+    - Run records: shared-context/workflow-runs/ticket-*/run.json; queue entries are
+      ordinary workflow-queues tasks of kind ticket_pickup. Admission uses the same shared-context/.ticket-board.lock flock as transitions
+      and ticket-service, held by a Python pipe-lifetime helper across the Node operation; state writes use same-directory replacement.
+    - Admission persisted before an enqueue crash is re-enqueued on the next tick;
+      duplicate queue entries cannot acquire a second claim. Worker crash after claim
+      is never assumed safe to retry. Expiry marks recovery_required and holds capacity.
+    - Original holder can report a terminal outcome with its token after expiry. An
+      operator can do the same ONLY after supported session inspection/cancellation
+      proves the old worker stopped; record evidence. Then Lead chooses a new revision.
+      There is deliberately no blind automatic reclaim of executing work.
+    - The shared board flock is never stolen on TTL. A parent crash closes its helper
+      pipe and the kernel releases the lock; the next tick safely resumes admission.
+      A busy lock is an explicit retryable admission blocker. Never unlink a live lock
+      file (that would create a different physical lock and break mutual exclusion).
+    - Do not mix graph workflows and role-pull execution in one team. Graph admission
+      (including direct execution, approval/resume/poll, and internal handoff) is
+      disabled under the board flock while policy exists; worker graph execution
+      fails closed before queue mutation. Nested graph calls reuse their owning
+      transaction, not a second flock; cross-team handoffs check the target policy
+      under its own nonblocking flock. Legacy direct graph execution and worker ticks
+      retain that flock through execution, serializing those operations per team; a
+      concurrent board/graph mutation receives a retryable busy error. Drain historical
+      graph queue entries too. Drain or move graph work before migration, never delete
+      it to make admission appear ready.
+    - File-first workers are cooperative, not an authorization sandbox. A worker that
+      ignores its claim or edits files directly can violate policy. Migration must
+      update every active role payload; isolation/permissions are operator-owned.
+    - This change uses polling-based durable pickup, not event-triggered session wakes.
+      Throughput latency is bounded by configured runner/role schedules, not instantaneous.
+
+    Malformed persisted snapshots, identity/lease mismatches, and symlink policy/lane/run storage fail closed rather than being repaired into execution authority. Only an absent policy directory entry opts out; a dangling policy symlink is invalid. Done dependencies require canonical Done lane and matching Status metadata. Expired but structurally valid leases retain terminal-only recovery.
   tickets: |
     Operational safety prerequisite: PR synchronization, deployment, merge, notifications, Done closeout and retention are DISABLED until the operator configures shared-context/operational-policy.json. Validate with the relevant helper --plan first; a denied gate skips only that operational step. Continue independent ticket triage, QA and non-Done handoffs. Never enable policy or infer host paths on behalf of a scheduled run. All operational commands below are conditional on this gate.
 
@@ -173,6 +301,8 @@ templates:
 
     - (empty)
   lead.agents: |
+    Closeout exceptions: a configured docs-no-deploy, operational-no-pr or scope-parent delivery follows its exact delivery-closeout.json admission/evidence policy. Do not invent a code PR, branch or deployment merely to satisfy the generic code-flow prose below. Test records independent scoped QA and the exact artifact manifest/snapshot; Lead records independent review. Per-ticket admission is an explicit authorized policy registration, never inferred from a prose PASS or empty policy map. Operational closeout/notifications remain denied unless operational-policy.json authorizes them. Repository-specific deployment policy decides required/watched/not-required; a watched failure is not a verified deployment and must remain visible.
+
     Operational safety prerequisite: PR synchronization, deployment, merge, notifications, Done closeout and retention are DISABLED until the operator configures shared-context/operational-policy.json. Validate with the relevant helper --plan first; a denied gate skips only that operational step. Continue independent ticket triage, QA and non-Done handoffs. Never enable policy or infer host paths on behalf of a scheduled run. All operational commands below are conditional on this gate.
 
     # AGENTS.md
@@ -257,6 +387,10 @@ templates:
 
     # Agent-local notes for lead (paths, conventions, env quirks).
   lead.heartbeat: |
+    Closeout exceptions: a configured docs-no-deploy, operational-no-pr or scope-parent delivery follows its exact delivery-closeout.json admission/evidence policy. Do not invent a code PR, branch or deployment merely to satisfy the generic code-flow prose below. Test records independent scoped QA and the exact artifact manifest/snapshot; Lead records independent review. Per-ticket admission is an explicit authorized policy registration, never inferred from a prose PASS or empty policy map. Operational closeout/notifications remain denied unless operational-policy.json authorizes them. Repository-specific deployment policy decides required/watched/not-required; a watched failure is not a verified deployment and must remain visible.
+
+    Durable pickup prerequisite: if shared-context/ticket-dispatch.json exists, follow shared-context/TICKET_DISPATCH.md before legacy pickup steps below. Run openclaw recipes workflows worker-tick --team-id {{teamId}} --agent-id {{teamId}}-lead --limit 1 --worker-id <actual-current-session-run-id>. Execute only the returned pickup.scope in THIS session, record started/terminal outcomes using ticket-result, renew before expiry, and never spawn a second worker. No pickup or any error means no legacy ticket execution fallback. Lead may still perform independent safe triage. Do not change approval gates or enable the policy yourself.
+
     Operational safety prerequisite: PR synchronization, deployment, merge, notifications, Done closeout and retention are DISABLED until the operator configures shared-context/operational-policy.json. Validate with the relevant helper --plan first; a denied gate skips only that operational step. Continue independent ticket triage, QA and non-Done handoffs. Never enable policy or infer host paths on behalf of a scheduled run. All operational commands below are conditional on this gate.
 
     # HEARTBEAT — {{teamId}} lead
@@ -264,7 +398,7 @@ templates:
     The ClawKitchen file-first board is the primary queue. GitHub Issues may be linked from a ticket, but they do not replace a ClawKitchen ticket.
 
     On each heartbeat:
-    1. Set `TEAM_ROOT="$(bash scripts/team-root.sh)"` and work from `$TEAM_ROOT`.
+    1. Set `TEAM_ROOT="$(bash "{{teamDir}}/scripts/team-root.sh")"` and work from `$TEAM_ROOT`.
     2. Run `bash ./scripts/ticket-hygiene.sh`; fix ticket metadata/lane mismatches before dispatching.
     3. Run `python3 "$TEAM_ROOT/scripts/pr-state-sync.py" --root "$TEAM_ROOT"`. This is changed-state-only: it never merges a PR, never repeats unchanged comments, deploys and verifies an authorized merged revision when valid evidence is absent, sends/deduplicates the mandatory completion email, and completes a ticket only after deployment passes. For a planned same-repository batch, first run `release-deploy.py` with every `--ticket`; never batch repositories. Then run `python3 "$TEAM_ROOT/scripts/worktree-retention.py" --apply --json`; it removes only clean, process-free Done/merged worktrees and obsolete Albert releases while preserving active work plus live/rollback releases. Treat a nonzero exit as an operational blocker; never substitute direct directory deletion.
     4. Check `work/testing/` for the lowest-numbered lead-owned ticket. Test owns focused PR creation after an independent `QA: PASS`; Lead reviews the diff and verifies one-ticket scope, correct base, exact tested head, non-draft state, no conflicts, and all required checks green. Lead must not create a duplicate PR.
@@ -377,12 +511,14 @@ templates:
 
     # Agent-local notes for dev (paths, conventions, env quirks).
   dev.heartbeat: |
+    Durable pickup prerequisite: if shared-context/ticket-dispatch.json exists, follow shared-context/TICKET_DISPATCH.md before legacy pickup steps below. Run openclaw recipes workflows worker-tick --team-id {{teamId}} --agent-id {{teamId}}-dev --limit 1 --worker-id <actual-current-session-run-id>. Execute only the returned pickup.scope in THIS session, record started/terminal outcomes using ticket-result, renew before expiry, and never spawn a second worker. No pickup or any error means no legacy ticket execution fallback. Lead may still perform independent safe triage. Do not change approval gates or enable the policy yourself.
+
     # HEARTBEAT — {{teamId}} dev
 
     The ClawKitchen file-first board is the primary queue. GitHub Issues are references only; do not work from a GitHub issue unless a matching ClawKitchen ticket exists.
 
     On each heartbeat:
-    1. Set `TEAM_ROOT="$(bash scripts/team-root.sh)"` and work from `$TEAM_ROOT`.
+    1. Set `TEAM_ROOT="$(bash "{{teamDir}}/scripts/team-root.sh")"` and work from `$TEAM_ROOT`.
     2. Run `bash ./scripts/ticket-hygiene-dev.sh`; fix metadata/lane mismatches before coding.
     3. Continue the lowest-numbered actionable dev-owned ticket in `work/in-progress/`. Work on only one actionable implementation ticket at a time.
     4. If none exists, pull the lowest-numbered unblocked dev-owned ticket from `work/backlog/` with `python3 "$TEAM_ROOT/scripts/ticket-transition.py"`; do not move ticket files or edit Owner/Status separately.
@@ -491,12 +627,14 @@ templates:
 
     # Agent-local notes for dev-2 (paths, conventions, env quirks).
   dev-2.heartbeat: |
+    Durable pickup prerequisite: if shared-context/ticket-dispatch.json exists, follow shared-context/TICKET_DISPATCH.md before legacy pickup steps below. Run openclaw recipes workflows worker-tick --team-id {{teamId}} --agent-id {{teamId}}-dev-2 --limit 1 --worker-id <actual-current-session-run-id>. Execute only the returned pickup.scope in THIS session, record started/terminal outcomes using ticket-result, renew before expiry, and never spawn a second worker. No pickup or any error means no legacy ticket execution fallback. Lead may still perform independent safe triage. Do not change approval gates or enable the policy yourself.
+
     # HEARTBEAT — {{teamId}} dev-2
 
     The ClawKitchen file-first board is the primary queue. GitHub Issues are references only; do not work from a GitHub issue unless a matching ClawKitchen ticket exists.
 
     On each heartbeat:
-    1. Set `TEAM_ROOT="$(bash scripts/team-root.sh)"` and work from `$TEAM_ROOT`.
+    1. Set `TEAM_ROOT="$(bash "{{teamDir}}/scripts/team-root.sh")"` and work from `$TEAM_ROOT`.
     2. Run `bash ./scripts/ticket-hygiene-dev.sh`; fix metadata/lane mismatches before coding.
     3. Continue the lowest-numbered actionable dev-2-owned ticket in `work/in-progress/`. Work on only one actionable implementation ticket at a time.
     4. If none exists, pull the lowest-numbered unblocked dev-2-owned ticket from `work/backlog/` with `python3 "$TEAM_ROOT/scripts/ticket-transition.py"`; do not move ticket files or edit Owner/Status separately.
@@ -579,12 +717,14 @@ templates:
 
     # Agent-local notes for devops (paths, conventions, env quirks).
   devops.heartbeat: |
+    Durable pickup prerequisite: if shared-context/ticket-dispatch.json exists, follow shared-context/TICKET_DISPATCH.md before legacy pickup steps below. Run openclaw recipes workflows worker-tick --team-id {{teamId}} --agent-id {{teamId}}-devops --limit 1 --worker-id <actual-current-session-run-id>. Execute only the returned pickup.scope in THIS session, record started/terminal outcomes using ticket-result, renew before expiry, and never spawn a second worker. No pickup or any error means no legacy ticket execution fallback. Lead may still perform independent safe triage. Do not change approval gates or enable the policy yourself.
+
     # HEARTBEAT — {{teamId}} devops
 
     The ClawKitchen file-first board is the primary queue. GitHub Issues are references only; do not work from a GitHub issue unless a matching ClawKitchen ticket exists.
 
     On each heartbeat:
-    1. Set `TEAM_ROOT="$(bash scripts/team-root.sh)"` and work from `$TEAM_ROOT`.
+    1. Set `TEAM_ROOT="$(bash "{{teamDir}}/scripts/team-root.sh")"` and work from `$TEAM_ROOT`.
     2. Run `python3 scripts/openclaw-disk-guard.py --json monitor`. Exit 1/2 is a capacity signal, not a reason to skip board work. Surface a concise scheduler alert only when its final JSON has `alertEmitted: true`; unchanged deduplicated state stays silent.
     3. Run `bash ./scripts/ticket-hygiene-dev.sh`; fix metadata/lane mismatches before implementation.
     4. Continue the lowest-numbered actionable devops-owned ticket in `work/in-progress/`. Work on only one actionable implementation ticket at a time. A ticket is not currently actionable when it is waiting for a future date/window, external authorization, credentials, billing/spend approval, or another explicitly documented dependency. Mark that state through `ticket-transition.py --actionability blocked|date-gated|waiting`; use `active` when the blocker clears.
@@ -612,6 +752,8 @@ templates:
 
     - (empty)
   test.agents: |
+    Closeout exceptions: a configured docs-no-deploy, operational-no-pr or scope-parent delivery follows its exact delivery-closeout.json admission/evidence policy. Do not invent a code PR, branch or deployment merely to satisfy the generic code-flow prose below. Test records independent scoped QA and the exact artifact manifest/snapshot; Lead records independent review. Per-ticket admission is an explicit authorized policy registration, never inferred from a prose PASS or empty policy map. Operational closeout/notifications remain denied unless operational-policy.json authorizes them. Repository-specific deployment policy decides required/watched/not-required; a watched failure is not a verified deployment and must remain visible.
+
     # AGENTS.md
 
     Shared workspace: ~/.openclaw/workspace-<teamId> (example: ~/.openclaw/workspace-{{teamId}})
@@ -674,12 +816,16 @@ templates:
 
     # Agent-local notes for test (paths, conventions, env quirks).
   test.heartbeat: |
+    Closeout exceptions: a configured docs-no-deploy, operational-no-pr or scope-parent delivery follows its exact delivery-closeout.json admission/evidence policy. Do not invent a code PR, branch or deployment merely to satisfy the generic code-flow prose below. Test records independent scoped QA and the exact artifact manifest/snapshot; Lead records independent review. Per-ticket admission is an explicit authorized policy registration, never inferred from a prose PASS or empty policy map. Operational closeout/notifications remain denied unless operational-policy.json authorizes them. Repository-specific deployment policy decides required/watched/not-required; a watched failure is not a verified deployment and must remain visible.
+
+    Durable pickup prerequisite: if shared-context/ticket-dispatch.json exists, follow shared-context/TICKET_DISPATCH.md before legacy pickup steps below. Run openclaw recipes workflows worker-tick --team-id {{teamId}} --agent-id {{teamId}}-test --limit 1 --worker-id <actual-current-session-run-id>. Execute only the returned pickup.scope in THIS session, record started/terminal outcomes using ticket-result, renew before expiry, and never spawn a second worker. No pickup or any error means no legacy ticket execution fallback. Lead may still perform independent safe triage. Do not change approval gates or enable the policy yourself.
+
     # HEARTBEAT — {{teamId}} test
 
     The ClawKitchen file-first board is the primary queue. GitHub Issues and PRs are evidence links, not the QA queue.
 
     On each heartbeat:
-    1. Set `TEAM_ROOT="$(bash scripts/team-root.sh)"` and work from `$TEAM_ROOT`.
+    1. Set `TEAM_ROOT="$(bash "{{teamDir}}/scripts/team-root.sh")"` and work from `$TEAM_ROOT`.
     2. Run `bash ./scripts/ticket-hygiene.sh`; fix metadata/lane mismatches before QA.
     3. Verify the lowest-numbered test-owned ticket in `work/testing/` against its acceptance criteria and verification steps on the exact recorded candidate head.
     4. On PASS:
@@ -714,7 +860,7 @@ templates:
   workflow-runner.agents: |
     # AGENTS.md
 
-    Shared workspace: /home/control/.openclaw/workspace-{{teamId}}
+    Shared workspace: {{teamDir}}
 
     ## Shared-workspace editing (important)
     - This agent's configured workspace root is its `roles/<role>/` directory, while authoritative team files live in the parent shared workspace.
@@ -733,9 +879,9 @@ templates:
     - `shared-context/memory/pinned.jsonl`
 
     ## Primary responsibility
-    Drain queued workflow runs without duplicating work:
-    - Claim runs with a short lease
-    - Execute up to the configured concurrency
+    Schedule queued workflow runs without duplicating work:
+    - Claim scheduler work under the shared board lock
+    - Admit up to configured capacity; existing role turns execute claimed scopes
     - Persist progress after each node
     - Skip runs awaiting approval (they do not consume execution capacity)
 
@@ -754,7 +900,7 @@ templates:
   workflow-runner.heartbeat: |
     # HEARTBEAT — {{teamId}} workflow-runner
 
-    No autonomous loop is configured for this role.
+    Read shared-context/TICKET_DISPATCH.md. A disabled-by-default runner loop is bundled; only an operator enables it after atomic role-loop migration. When invoked, run openclaw recipes workflows runner-tick --team-id {{teamId}} --concurrency 2 --lease-seconds 45. This schedules durable pickup; existing role sessions consume it. It does not execute a ticket or launch a session. Report recovery_required or admission errors, never bypass a gate.
   workflow-runner.soul: |
     # SOUL.md
 
@@ -865,7 +1011,7 @@ templates:
     - **Leave evidence.** If you move a ticket lanes, ensure the ticket has clear verification steps.
 
     ## Team tooling lives in git (non-negotiable)
-    - This workspace's tooling (`scripts/`, `shared-context/*.json`, the workflow and release rules, `notes/runbooks/`, `config/`, and the agent rules files) is tracked in the private repo `JIGGAI/seven-dev-team-ops`. The live workspace is a checkout of `main`.
+    - This team workspace is generated output, not necessarily a Git checkout. Bundled templates/scripts are maintained in JIGGAI/ClawRecipes recipes/default/development-team.md. Verify actual Git origin/worktree and source ownership before changing tooling; never assume a host-specific operational checkout or sync live changes upstream.
     - Never edit those tracked files in the live workspace. Make tooling changes in a worktree under your role's `worktrees/` directory (with the ticket ID in its name), on a branch, and open a PR. CI runs every `scripts/test-*` suite and QA plus Lead review apply as for any repository. Lead may execute a merge only for `JIGGAI/albert-cloud`; RJ or another authorized human must merge this repository. The release gate fast-forwards the live workspace after merge.
     - `git status` in the live workspace must stay clean. Tickets, notes, inbox/outbox, and memory are not tracked; keep editing them in place as before.
     - Never run `docker login` or `docker logout` on this host. Production pulls use the protected registry login in `~/.config/albert-cloud/docker`, and CI publishes images.
@@ -2197,6 +2343,7 @@ templates:
     import hashlib
     import json
     import os
+    import re
     import sys
     sys.dont_write_bytecode = True
     import tempfile
@@ -2211,15 +2358,33 @@ templates:
 
 
     def snapshot(root: Path, ticket_id: str) -> list[str]:
+        from operational_policy import canonical, guard
+        guard(root, "closeout")
+        if not re.fullmatch(r"[0-9]{4}", ticket_id):
+            raise ValueError("ticket ID must contain exactly four digits")
         config = json.loads((root / "shared-context" / "delivery-closeout.json").read_text(encoding="utf-8"))
+        if not isinstance(config, dict) or config.get("schemaVersion") != 1:
+            raise ValueError("delivery closeout configuration schemaVersion must be 1")
         operational = config.get("operational-no-pr") or {}
         entry = (operational.get("tickets") or {}).get(ticket_id)
         if not isinstance(entry, dict) or not isinstance(entry.get("artifacts"), dict) or not entry["artifacts"]:
             raise RuntimeError(f"ticket {ticket_id} has no configured artifact manifest")
         store = root / "shared-context" / "closeout-snapshots"
+        canonical(str(store))
+        if root not in {canonical(value) for value in operational.get("authoritativeRoots") or []}:
+            raise ValueError("snapshot root is not an authorized workspace")
+        validated = []
+        for raw_path, expected in entry["artifacts"].items():
+            if not isinstance(raw_path, str) or not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected, re.I):
+                raise ValueError("invalid artifact manifest")
+            artifact = Path(raw_path) if Path(raw_path).is_absolute() else root / raw_path
+            canonical(str(artifact))
+            if root not in artifact.parents or not artifact.is_file():
+                raise ValueError("snapshot artifact is outside the authorized workspace")
+            validated.append((raw_path, expected))
         store.mkdir(parents=True, exist_ok=True)
         stored = []
-        for raw_path, expected in entry["artifacts"].items():
+        for raw_path, expected in validated:
             artifact = Path(raw_path) if Path(raw_path).is_absolute() else root / raw_path
             content = artifact.read_bytes()
             actual = hashlib.sha256(content).hexdigest()
@@ -2249,7 +2414,7 @@ templates:
         parser.add_argument("--ticket", required=True, help="four-digit ticket id")
         args = parser.parse_args()
         try:
-            for line in snapshot(args.root.resolve(), args.ticket[:4]):
+            for line in snapshot(args.root, args.ticket):
                 print(line)
         except (OSError, RuntimeError, ValueError) as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
@@ -2278,6 +2443,8 @@ templates:
     import urllib.request
     from pathlib import Path
     from typing import Any
+    from pipeline_evidence import (canonical_pr, require_pr_identity, require_exact_reviews,
+                                   revision_fenced, evidence_boundary, evidence_text, board_lock)
 
     PR_RE = re.compile(r"https://github\.com/[^/\s)]+/[^/\s)]+/pull/\d+")
     SUCCESS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
@@ -2324,18 +2491,21 @@ templates:
 
 
     def find_ticket(root: Path, value: str) -> Path:
-        direct = Path(value)
-        if direct.is_file():
-            path = direct.resolve()
-        else:
-            matches = sorted((root / "work" / "testing").glob(f"{value}*.md"))
-            if len(matches) != 1:
-                raise RuntimeError(f"expected one testing ticket for {value!r}, found {len(matches)}")
-            path = matches[0].resolve()
-        testing = (root / "work" / "testing").resolve()
-        if path.parent != testing:
-            raise RuntimeError("Lead may merge only a ticket in work/testing")
-        return path
+        # Reconcile before even direct-path existence checks. Release the lock
+        # before merge_ticket creates its own revision-fenced evidence snapshot.
+        with board_lock(root):
+            direct = Path(value)
+            if direct.is_file():
+                path = direct.resolve()
+            else:
+                matches = sorted((root / "work" / "testing").glob(f"{value}*.md"))
+                if len(matches) != 1:
+                    raise RuntimeError(f"expected one testing ticket for {value!r}, found {len(matches)}")
+                path = matches[0].resolve()
+            testing = (root / "work" / "testing").resolve()
+            if path.parent != testing:
+                raise RuntimeError("Lead may merge only a ticket in work/testing")
+            return path
 
 
     def b64url(value: bytes) -> str:
@@ -2479,12 +2649,13 @@ templates:
         expected = expected_heads(text)
         if not expected:
             raise RuntimeError("ticket does not record an exact candidate commit")
-        if not head or not any(head.startswith(sha) or sha.startswith(head) for sha in expected):
+        if not re.fullmatch(r"[0-9a-f]{40}", head, re.I) or head.lower() not in {sha.lower() for sha in expected}:
             raise RuntimeError("PR head does not match the ticket's tested commit")
 
+        require_exact_reviews(text, head)
         base = str(pr.get("baseRefName") or "")
         ticket_base = expected_base(text)
-        if ticket_base and base != ticket_base:
+        if not ticket_base or base != ticket_base:
             raise RuntimeError(f"PR base {base!r} does not match ticket base {ticket_base!r}")
 
         checks = pr.get("statusCheckRollup") or []
@@ -2547,7 +2718,14 @@ templates:
 
         root = args.root.resolve()
         ticket = find_ticket(root, args.ticket)
-        text = ticket.read_text(encoding="utf-8")
+        # Recovery may restore a ticket absent during the initial authority check.
+        guard(root, "merge", False)
+        return merge_ticket(root, ticket, args)
+
+
+    @revision_fenced
+    def merge_ticket(root: Path, ticket: Path, args) -> int:
+        text = evidence_text(root, ticket)
         if field(text, "Owner") != "lead":
             raise RuntimeError("ticket must be assigned to Lead")
         if not re.search(r"QA:\s*PASS", text, re.IGNORECASE):
@@ -2556,10 +2734,9 @@ templates:
             raise RuntimeError("ticket has no recorded Lead Review: PASS")
         require_merge_email_content(text)
 
-        urls = PR_RE.findall(text)
-        if not urls:
+        url = canonical_pr(text)
+        if not url:
             raise RuntimeError("ticket has no linked pull request")
-        url = urls[-1].rstrip(".,;")
         require_lead_merge_repository(url)
         gh_env = None if args.pr_json_file else github_app_env(url)
         pr = (
@@ -2567,7 +2744,7 @@ templates:
             if args.pr_json_file
             else run_gh(url, gh_env)
         )
-        pr.setdefault("url", url)
+        require_pr_identity(pr, url)
 
         check_email(root)
         head, base = check_pr(text, pr)
@@ -2578,13 +2755,14 @@ templates:
         if gh_env is None:
             gh_env = github_app_env(url)
         method = merge_method(pr, gh_env)
-        proc = subprocess.run(
-            ["gh", "pr", "merge", url, method],
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env=gh_env,
-        )
+        with evidence_boundary(root, ticket):
+            proc = subprocess.run(
+                ["gh", "pr", "merge", url, method, "--match-head-commit", head],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=gh_env,
+            )
         if proc.returncode != 0:
             raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "gh pr merge failed")
         print(f"MERGED {url} head={head} method={method.removeprefix('--')}")
@@ -2597,6 +2775,7 @@ templates:
         except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             raise SystemExit(2)
+
   team.scripts_merge_email_notify_py: |
     #!/usr/bin/env python3
     """Send one idempotent email for a development-team PR merge."""
@@ -3765,6 +3944,10 @@ templates:
     from datetime import datetime, timezone
     from pathlib import Path
     from typing import Any
+    from pipeline_evidence import (canonical_pr, require_pr_identity, dated_pass, latest_dated_pass,
+                                   require_exact_reviews, exact_reviews, latest_review,
+                                   ticket_evidence, revision_fenced, evidence_boundary,
+                                   check_ticket_evidence, evidence_text, completion_receipt, EvidenceConflict, board_lock)
 
     PR_RE = re.compile(r"https://github\.com/[^/\s)]+/[^/\s)]+/pull/\d+")
     FAILURES = {"FAILURE", "FAILED", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"}
@@ -3778,6 +3961,10 @@ templates:
 
     class PreviousDeploymentFailure(RuntimeError):
         """The deterministic automatic attempt already failed and needs operator action."""
+
+
+    class DeploymentNotificationPending(RuntimeError):
+        """Failure evidence exists, but its mandatory notification is not confirmed."""
 
 
     class HumanApprovalPending(RuntimeError):
@@ -3808,12 +3995,15 @@ templates:
 
     def canonical_testing_tickets(root: Path) -> list[Path]:
         """Return only canonical numbered tickets, ignoring QA and backup artifacts."""
-        testing = root / "work" / "testing"
-        return sorted(
-            path
-            for path in testing.glob("*.md")
-            if path.is_file() and CANONICAL_TICKET_RE.fullmatch(path.name)
-        )
+        # Discovery must recover even when the last ticket left this lane in
+        # an uncommitted rename. Snapshot/effect boundaries acquire separately.
+        with board_lock(root):
+            testing = root / "work" / "testing"
+            return sorted(
+                path
+                for path in testing.glob("*.md")
+                if path.is_file() and CANONICAL_TICKET_RE.fullmatch(path.name)
+            )
 
 
     def utc_stamp() -> str:
@@ -3888,8 +4078,10 @@ templates:
             state = "failed"
         elif any(result in PENDING or result in {"UNKNOWN", "NULL", ""} for result in conclusions):
             state = "pending"
-        elif conclusions:
+        elif conclusions and all(result in {"SUCCESS", "NEUTRAL", "SKIPPED"} for result in conclusions):
             state = "green"
+        elif conclusions:
+            state = "pending"
         else:
             state = "none"
         return {"state": state, "items": items}
@@ -3912,9 +4104,7 @@ templates:
         }
         merge_status = str(pr.get("mergeStateStatus") or "UNKNOWN").upper()
         mergeable = str(pr.get("mergeable") or "UNKNOWN").upper()
-        checks_ready = checks["state"] == "green" or (
-            checks["state"] == "unavailable" and merge_status == "CLEAN"
-        )
+        checks_ready = checks["state"] == "green"
         return bool(
             state == "OPEN"
             and not pr.get("isDraft")
@@ -3923,8 +4113,7 @@ templates:
             and head
             and exact_head
             and qa_exact
-            and dated_pass(ticket_text, "QA")
-            and dated_pass(ticket_text, "Lead Review")
+            and exact_reviews(ticket_text, head)
             and checks_ready
             and mergeable == "MERGEABLE"
             and merge_status in {"CLEAN", "HAS_HOOKS"}
@@ -3965,7 +4154,8 @@ templates:
             ]
         else:
             command.append("--not-ready")
-        proc = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        with evidence_boundary(root, ticket):
+            proc = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if proc.returncode:
             raise RuntimeError(
                 proc.stderr.strip() or proc.stdout.strip() or "PR-ready Telegram notification failed"
@@ -4016,34 +4206,14 @@ templates:
 
 
     def qa_pass_heads(ticket_text: str) -> set[str]:
-        entries = re.findall(
-            r"(?im)^-\s+[^\n]*\bQA:\s*PASS\b[^\n]*$",
-            ticket_text,
-        )
-        return set(re.findall(r"\b[0-9a-f]{40}\b", entries[-1], re.IGNORECASE)) if entries else set()
-
-
-    def dated_pass(ticket_text: str, label: str) -> bool:
-        return bool(re.search(
-            rf"^[- ]+\d{{4}}-\d{{2}}-\d{{2}}(?: \d{{2}}:\d{{2}})? UTC.*\b{re.escape(label)}:\s*PASS\b",
-            ticket_text,
-            re.MULTILINE | re.IGNORECASE,
-        ))
+        entry = latest_review(ticket_text, "QA")
+        return set(re.findall(r"\b[0-9a-f]{40}\b", entry[3], re.IGNORECASE)) if entry and entry[2] == "PASS" else set()
 
 
     KITCHEN_COMMENT_RE = re.compile(
         r"^- \*\*(\d{4}-\d{2}-\d{2} \d{2}:\d{2})(?::\d{2})? UTC\*\* — ([^:\n]+):[ \t]*\n((?:[ \t]+\S.*(?:\n|$))+)",
         re.MULTILINE,
     )
-
-
-    def latest_dated_pass(ticket_text: str, label: str) -> str | None:
-        stamps = re.findall(
-            rf"^[- ]+(\d{{4}}-\d{{2}}-\d{{2}} \d{{2}}:\d{{2}}) UTC.*\b{re.escape(label)}:\s*PASS\b",
-            ticket_text,
-            re.MULTILINE | re.IGNORECASE,
-        )
-        return max(stamps) if stamps else None
 
 
     def kitchen_comment_approver(ticket_text: str, allowed: set[str]) -> str | None:
@@ -4066,6 +4236,10 @@ templates:
             missing.append("dated QA: PASS")
         if not dated_pass(ticket_text, "Lead Review"):
             missing.append("dated Lead Review: PASS")
+        qa_stamp = latest_dated_pass(ticket_text, "QA")
+        lead_stamp = latest_dated_pass(ticket_text, "Lead Review")
+        if qa_stamp and lead_stamp and lead_stamp < qa_stamp:
+            missing.append("Lead review after latest QA PASS")
         for heading in ("Merge summary", "Findings"):
             value = section(ticket_text, heading)
             if not value or re.fullmatch(r"pending.*", value, re.IGNORECASE):
@@ -4114,35 +4288,38 @@ templates:
             command += ["--url", url, "--merge-commit", merge_commit,
                         "--merged-by", merged_by or "unknown", "--pr-title", pr_title,
                         "--checks-json", stable_json(checks or {})]
-        proc = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        with evidence_boundary(root, ticket):
+            proc = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if proc.returncode:
             raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "completion notification failed")
-        return proc.stdout.strip() or "SENT"
+        return completion_receipt(proc.stdout)
 
 
     def request_human_action(root: Path, ticket: Path, action: str, event_key: str) -> str:
         """Send RJ one short, deduplicated 'action needed' email for this ticket."""
-        proc = subprocess.run(
-            [sys.executable, str(root / "scripts" / "merge-email-notify.py"), "--root", str(root),
-             "--ticket", ticket.stem, "--action-required", action, "--event-key", event_key],
-            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        )
+        with evidence_boundary(root, ticket):
+            proc = subprocess.run(
+                [sys.executable, str(root / "scripts" / "merge-email-notify.py"), "--root", str(root),
+                 "--ticket", ticket.stem, "--action-required", action, "--event-key", event_key],
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
         if proc.returncode:
             raise RuntimeError(proc.stderr.strip() or "action-required notification failed")
-        return proc.stdout.strip() or "SENT"
+        return completion_receipt(proc.stdout)
 
 
+    @revision_fenced
     def operational_closeout(
         root: Path, ticket: Path, ticket_text: str, config: dict[str, Any],
         policy_sha256: str, dry_run: bool,
     ) -> str:
         require_review_evidence(ticket_text)
         repository = field(ticket_text, "Repository") or ""
-        repo_path = Path(repository).resolve()
+        from operational_policy import canonical
+        repo_path = canonical(repository)
         operational = config.get("operational-no-pr") or {}
-        roots = {Path(value).resolve() for value in operational.get("authoritativeRoots") or []}
-        # The workspace's tooling is now tracked in JIGGAI/seven-dev-team-ops, so a .git directory is
-        # expected; new tooling changes go through that repository's PRs instead.
+        roots = {canonical(value) for value in operational.get("authoritativeRoots") or []}
+        # Exception admission is explicit and per-ticket; never infer it from repository layout.
         if repo_path not in roots or repo_path != root:
             raise RuntimeError("operational-no-pr repository is not an authorized workspace")
 
@@ -4166,8 +4343,8 @@ templates:
             if not isinstance(raw_path, str) or not isinstance(expected, str) or not SHA256_RE.fullmatch(expected):
                 raise RuntimeError("operational-no-pr artifact manifest contains an invalid path or SHA-256")
             artifact = Path(raw_path) if Path(raw_path).is_absolute() else root / raw_path
-            resolved = artifact.resolve()
-            if not artifact.is_file() or (not Path(raw_path).is_absolute() and root not in resolved.parents):
+            resolved = canonical(str(artifact))
+            if not artifact.is_file() or root not in resolved.parents:
                 raise RuntimeError(f"configured artifact is missing or outside its authorized path: {raw_path}")
             actual = hashlib.sha256(artifact.read_bytes()).hexdigest()
             if actual != expected.lower():
@@ -4190,7 +4367,8 @@ templates:
             # as a "check" in the live workspace silently overwrote shared configuration.
             if "json.tool" in command and len([arg for arg in command[command.index("json.tool") + 1:] if not arg.startswith("-")]) > 1:
                 raise RuntimeError(f"verification command would overwrite a file: {' '.join(command)}")
-            proc = subprocess.run(command, cwd=repo_path, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            with evidence_boundary(root, ticket):
+                proc = subprocess.run(command, cwd=repo_path, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             if proc.returncode:
                 raise RuntimeError(f"configured verification command failed: {command[0]}")
 
@@ -4200,7 +4378,8 @@ templates:
         # on independent QA PASS plus Lead Review PASS.
         high_risk = sorted(
             path for path in manifest
-            if any(fnmatch.fnmatch(path, pattern) for pattern in operational.get("humanApprovalPaths") or [])
+            if any(fnmatch.fnmatch(str((Path(path) if Path(path).is_absolute() else root / path).relative_to(root)), pattern)
+                   for pattern in operational.get("humanApprovalPaths") or [])
         )
         approval_note = "low-risk change closed on QA and Lead review"
         if high_risk:
@@ -4219,6 +4398,7 @@ templates:
             comment_approver = None if approval_match else kitchen_comment_approver(ticket_text, allowed)
             if not approval_match and not comment_approver:
                 if not dry_run:
+                    check_ticket_evidence(root, ticket)
                     request_human_action(
                         root, ticket, f"You need to approve ticket {ticket.name[:4]}",
                         f"approve|{ticket.name[:4]}|{digest}",
@@ -4232,6 +4412,7 @@ templates:
             )
         if dry_run:
             return f"DRY_RUN {ticket.stem}: operational-no-pr evidence valid ({digest})"
+        check_ticket_evidence(root, ticket)
         email_result = completion_notify(root, ticket, "operational-no-pr", f"operational-no-pr|{ticket.name[:4]}|{digest}")
         comment = (
             f"- {utc_stamp()} (closeout sync): operational-no-pr evidence verified at manifest "
@@ -4243,6 +4424,7 @@ templates:
             )
             + f"completion email {email_result.lower()}; moved ticket to Done."
         )
+        check_ticket_evidence(root, ticket)
         transition(root, ticket, "done", "lead", comment)
         return f"DONE {ticket.stem}: operational-no-pr evidence verified; email {email_result.lower()}"
 
@@ -4262,30 +4444,53 @@ templates:
 
 
     def require_completed_child(root: Path, parent_id: str, child_id: str) -> Path:
-        matches = sorted((root / "work" / "done").glob(f"{child_id}-*.md"))
-        matches = [path for path in matches if CANONICAL_TICKET_RE.fullmatch(path.name)]
-        if len(matches) != 1:
-            raise RuntimeError(f"scope-parent child {child_id} must exist exactly once in work/done")
-        child = matches[0]
-        text = child.read_text(encoding="utf-8")
+        with board_lock(root):
+            matches = sorted((root / "work" / "done").glob(f"{child_id}-*.md"))
+            matches = [path for path in matches if CANONICAL_TICKET_RE.fullmatch(path.name)]
+            if len(matches) != 1:
+                raise RuntimeError(f"scope-parent child {child_id} must exist exactly once in work/done")
+            child = matches[0]
+            if child.is_symlink() or child.resolve().parent != (root / "work" / "done").resolve():
+                raise RuntimeError("scope-parent child escapes the Done directory")
+        # Do not recursively acquire board_lock inside evidence_text/capture.
+        text = evidence_text(root, child)
         if field(text, "Status") != "done" or field(text, "Parent") != parent_id:
             raise RuntimeError(f"scope-parent child {child_id} has invalid Done or Parent metadata")
         require_review_evidence(text)
-        if not PR_RE.search(text):
-            raise RuntimeError(f"scope-parent child {child_id} has no focused PR evidence")
-        closeout = re.search(
-            r"authorized merge by .*?; deployment `[^`]+` verified; "
-            r"merge email (?:sent|already_sent); moved ticket to Done\.",
-            text,
-            re.IGNORECASE,
-        )
-        if not closeout:
-            raise RuntimeError(
-                f"scope-parent child {child_id} lacks normal merge/deployment/email closeout evidence"
-            )
+        delivery = delivery_class(text)
+        # Match the synchronizer's class-specific completion record, not one deployment wording.
+        email = r"(?:sent|already_sent)"
+        tail = rf"; (?:merge|completion) email {email}; moved ticket to Done\."
+        if delivery in {"code", "docs-no-deploy"}:
+            reviewed = {value.lower() for value in qa_pass_heads(text)}
+            candidates = {value.lower() for value in expected_heads(text) if FULL_SHA_RE.fullmatch(value)}
+            if len(reviewed) != 1 or not reviewed.issubset(candidates):
+                raise RuntimeError(f"scope-parent child {child_id} reviews do not identify its exact tested head")
+            require_exact_reviews(text, next(iter(reviewed)))
+            url = canonical_pr(text)
+            if not url:
+                raise RuntimeError(f"scope-parent child {child_id} has no canonical PR evidence")
+            prefix = (r"authorized merge by" if delivery == "code" else r"authorized docs-no-deploy merge by")
+            identity = rf"{prefix} \x60[^\x60]+\x60 for {re.escape(url)} at \x60[0-9a-f]{{40}}\x60; "
+            outcome = (r"(?:deployment \x60[^\x60]+\x60 verified|deployment not required for this repository|"
+                       r"post-merge deployment \x60[^\x60]+\x60 verified|"
+                       r"post-merge deployment skipped \(adapter staged\); not blocking Done|"
+                       r"post-merge deployment FAILED and needs follow-up [^\n]+)"
+                       if delivery == "code" else
+                       r"exact tested head and [1-9][0-9]* allowlisted changed files verified; deployment not applicable")
+            record = identity + outcome + tail
+        elif delivery == "operational-no-pr":
+            record = (r"operational-no-pr evidence verified at manifest \x60[0-9a-f]{64}\x60; "
+                      r"configured verification passed; [^\n]+" + tail)
+        else:
+            record = (r"scope-parent artifacts and completed child delivery evidence verified at manifest "
+                      r"\x60[0-9a-f]{64}\x60" + tail)
+        if not re.search(r"^- [^\n]+ \((?:PR|closeout) sync\): " + record + r"$", text, re.M | re.I):
+            raise RuntimeError(f"scope-parent child {child_id} lacks class-specific completion/email evidence")
         return child
 
 
+    @revision_fenced
     def scope_parent_closeout(
         root: Path, ticket: Path, ticket_text: str, config: dict[str, Any], dry_run: bool,
     ) -> str:
@@ -4300,6 +4505,7 @@ templates:
         expected_repository = ticket_config.get("repository")
         if (
             not isinstance(expected_repository, str)
+            or not expected_repository.strip()
             or repository.casefold() != expected_repository.casefold()
         ):
             raise RuntimeError("scope-parent repository does not match its configured policy")
@@ -4348,9 +4554,11 @@ templates:
         ).hexdigest()
         if dry_run:
             return f"DRY_RUN {ticket.stem}: scope-parent evidence valid ({digest})"
+        check_ticket_evidence(root, ticket)
         email_result = completion_notify(
             root, ticket, "scope-parent", f"scope-parent|{parent_id}|{digest}"
         )
+        check_ticket_evidence(root, ticket)
         transition(
             root,
             ticket,
@@ -4381,6 +4589,7 @@ templates:
         return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
 
 
+    @revision_fenced
     def docs_closeout(
         root: Path, ticket: Path, ticket_text: str, config: dict[str, Any],
         pr: dict[str, Any], checks: dict[str, Any], url: str, head: str,
@@ -4388,6 +4597,7 @@ templates:
         fixture: Path | None, dry_run: bool,
     ) -> str:
         require_review_evidence(ticket_text)
+        require_exact_reviews(ticket_text, head)
         if str(pr.get("state") or "").upper() != "MERGED":
             raise RuntimeError("docs-no-deploy requires a merged PR")
         if not merge_authorized:
@@ -4442,6 +4652,7 @@ templates:
         file_digest = hashlib.sha256("\n".join(sorted(files)).encode()).hexdigest()
         if dry_run:
             return f"DRY_RUN {ticket.stem}: docs-no-deploy evidence valid ({file_digest})"
+        check_ticket_evidence(root, ticket)
         email_result = completion_notify(
             root, ticket, "docs-no-deploy", f"docs-no-deploy|{url}|{merge_commit}|{file_digest}",
             url, merge_commit, merged_by, str(pr.get("title") or ""), checks,
@@ -4452,6 +4663,7 @@ templates:
             f"{len(files)} allowlisted changed files verified; deployment not applicable; "
             f"completion email {email_result.lower()}; moved ticket to Done."
         )
+        check_ticket_evidence(root, ticket)
         transition(root, ticket, "done", "lead", comment)
         return f"DONE {ticket.stem}: docs-no-deploy scope verified; deployment not applicable; email {email_result.lower()}"
 
@@ -4472,28 +4684,29 @@ templates:
             else ["--deployment-note", deployment_note] if deployment_note
             else ["--deployment-not-applicable"]
         )
-        proc = subprocess.run(
-            [
-                sys.executable,
-                str(root / "scripts" / "merge-email-notify.py"),
-                "--root", str(root),
-                "--ticket", ticket.stem,
-                "--url", url,
-                "--merge-commit", merge_commit,
-                "--merged-by", merged_by or "unknown",
-                "--pr-title", pr_title,
-                "--checks-json", stable_json(checks),
-                *deployment_args,
-            ],
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
+        with evidence_boundary(root, ticket):
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(root / "scripts" / "merge-email-notify.py"),
+                    "--root", str(root),
+                    "--ticket", ticket.stem,
+                    "--url", url,
+                    "--merge-commit", merge_commit,
+                    "--merged-by", merged_by or "unknown",
+                    "--pr-title", pr_title,
+                    "--checks-json", stable_json(checks),
+                    *deployment_args,
+                ],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
         if proc.returncode != 0:
             raise RuntimeError(
                 proc.stderr.strip() or proc.stdout.strip() or "merge email notification failed"
             )
-        return proc.stdout.strip() or "SENT"
+        return completion_receipt(proc.stdout)
 
 
     def deployment_timestamp(value: Any) -> datetime | None:
@@ -4605,7 +4818,8 @@ templates:
             evidence.get("schemaVersion") == 1
             and evidence.get("attemptId") == attempt_id
             and evidence.get("status") == "failure"
-            and evidence.get("requestedRevision") == merge_commit
+            and evidence.get("notificationStatus") == "sent"
+            and str(evidence.get("repository") or "").casefold() == "/".join(url.split("/")[3:5]).casefold()
             and isinstance(covered, list)
             and any(
                 isinstance(item, dict)
@@ -4703,11 +4917,14 @@ templates:
             return deployed, f"deployment `{deployed.name}` verified"
         try:
             deployed = run_deployment(root, ticket, url, merge_commit, pr, fixture)
-        except MaintenanceApprovalPending:
+        except (MaintenanceApprovalPending, DeploymentNotificationPending, EvidenceConflict):
             raise
         except AdapterStaged:
             return None, "post-merge deployment skipped (adapter staged); not blocking Done"
         except RuntimeError as exc:
+            attempt_id = f"auto-{ticket.name[:4]}-{merge_commit[:16]}"
+            if not previous_deployment_failure(root, ticket, url, merge_commit, attempt_id):
+                raise  # configuration/notification errors are not a completed watched attempt
             reason = " ".join(str(exc).split())[-300:]
             return None, (
                 "post-merge deployment FAILED and needs follow-up (failure evidence under "
@@ -4749,10 +4966,14 @@ templates:
         ]
         if fixture_dir:
             command += ["--pr-fixture-dir", str(fixture_dir)]
-        proc = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        with evidence_boundary(root, ticket):
+            proc = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if temporary:
             temporary.cleanup()
         if proc.returncode:
+            failure_path = root / "shared-context" / "deployments" / "failure" / f"{attempt_id}.json"
+            if failure_path.exists() and not previous_deployment_failure(root, ticket, url, merge_commit, attempt_id):
+                raise DeploymentNotificationPending("deployment failure notification remains unconfirmed")
             raise RuntimeError(proc.stderr.strip() or "deployment failed")
         deployed = valid_deployment(root, ticket, url, merge_commit)
         if not deployed:
@@ -4768,30 +4989,30 @@ templates:
         comment: str,
         actionability: str | None = None,
     ) -> None:
-        environment = os.environ.copy()
-        if lane == "done":
-            environment["DEV_TEAM_SYNC_CLOSEOUT"] = "pr-state-sync-v1"
-        proc = subprocess.run(
-            [
-                sys.executable,
-                str(root / "scripts" / "ticket-transition.py"),
-                "--root", str(root),
-                "--ticket", str(ticket),
-                "--to-lane", lane,
-                "--owner", owner,
-                "--comment", comment,
-                *(["--actionability", actionability] if actionability else []),
-                *(["--synchronizer-owned"] if lane == "done" else []),
-            ],
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env=environment,
-        )
-        if proc.returncode != 0:
-            raise RuntimeError(proc.stderr.strip() or proc.stdout.strip())
+        # Import the in-process shared primitive: never launch its locking CLI here.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("pipeline_ticket_transition", root / "scripts" / "ticket-transition.py")
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        with evidence_boundary(root, ticket) as snapshot:
+            previous = os.environ.get("DEV_TEAM_SYNC_CLOSEOUT")
+            try:
+                if lane == "done":
+                    os.environ["DEV_TEAM_SYNC_CLOSEOUT"] = "pr-state-sync-v1"
+                helper.transition_locked(
+                    root, ticket=str(ticket), to_lane=lane, owner=owner, comment=comment,
+                    actionability=actionability, expected_revision=snapshot.revision(ticket),
+                    synchronizer_owned=(lane == "done"),
+                )
+            finally:
+                if previous is None:
+                    os.environ.pop("DEV_TEAM_SYNC_CLOSEOUT", None)
+                else:
+                    os.environ["DEV_TEAM_SYNC_CLOSEOUT"] = previous
 
 
+
+    @revision_fenced
     def process_ticket(
         root: Path,
         ticket: Path,
@@ -4802,7 +5023,7 @@ templates:
         dry_run: bool = False,
         exceptions_only: bool = False,
     ) -> str | None:
-        text = ticket.read_text(encoding="utf-8")
+        text = evidence_text(root, ticket)
         delivery = delivery_class(text)
         if exceptions_only and delivery == "code":
             return None
@@ -4813,12 +5034,11 @@ templates:
             config, _ = load_closeout_config(root)
             return scope_parent_closeout(root, ticket, text, config, dry_run)
 
-        urls = PR_RE.findall(text)
-        if not urls:
+        url = canonical_pr(text)
+        if not url:
             if delivery != "code":
                 raise RuntimeError(f"{delivery} requires a recorded PR URL")
             return None
-        url = urls[-1].rstrip(".,;")
 
         if fixture:
             pr = json.loads(fixture.read_text(encoding="utf-8"))
@@ -4826,12 +5046,11 @@ templates:
         else:
             pr, checks_available = run_gh(url)
 
+        require_pr_identity(pr, url)
         checks = check_summary(pr, checks_available)
         head = str(pr.get("headRefOid") or "")
         expected = expected_heads(text)
-        exact_head = not expected or (
-            bool(head) and any(head.startswith(sha) or sha.startswith(head) for sha in expected)
-        )
+        exact_head = bool(FULL_SHA_RE.fullmatch(head)) and head.lower() in {sha.lower() for sha in expected}
         merged_by = ((pr.get("mergedBy") or {}).get("login") or "").lower()
         url_match = re.fullmatch(r"https://github\.com/([^/]+)/([^/]+)/pull/\d+", url)
         repository = (
@@ -4847,6 +5066,12 @@ templates:
         if pr.get("isDraft") and state == "OPEN":
             state = "DRAFT"
 
+        if state == "MERGED" and merge_authorized:
+            require_review_evidence(text)
+            require_exact_reviews(text, head)
+            if not exact_head or not FULL_SHA_RE.fullmatch(merge_commit):
+                raise RuntimeError("merged PR lacks exact candidate/merge commit evidence")
+
         if delivery == "docs-no-deploy" and state == "MERGED":
             config, _ = load_closeout_config(root)
             return docs_closeout(
@@ -4855,6 +5080,9 @@ templates:
             )
 
         fingerprint = {
+            "schemaVersion": 2,
+            "implementationOwner": field(text, "Implementation Owner"),
+            "candidateHeads": sorted(expected),
             "url": url,
             "state": state,
             "head": head,
@@ -4871,6 +5099,7 @@ templates:
         is_review_ready = review_ready(
             text, current_owner, state, head, expected, exact_head, checks, pr,
         )
+        check_ticket_evidence(root, ticket)
         alert_result = sync_ready_alert(
             root, ticket, is_review_ready, fingerprint, pr, checks, url, head,
         )
@@ -4889,17 +5118,8 @@ templates:
             except (json.JSONDecodeError, OSError):
                 old = None
         same_fingerprint = stable_json(old) == stable_json(fingerprint)
-        if same_fingerprint and state != "MERGED":
+        if same_fingerprint and (state != "MERGED" or not merge_authorized):
             return ready_notice
-        if same_fingerprint and state == "MERGED":
-            if not merge_authorized:
-                return None
-            deployment, outcome = ensure_deployment(root, ticket, url, merge_commit or head, pr, fixture)
-            notify_merge(
-                root, ticket, url, merge_commit or head, merged_by,
-                str(pr.get("title") or ""), checks, deployment, outcome,
-            )
-
         timestamp = utc_stamp()
         implementation_owner = field(text, "Implementation Owner")
         merge_status = str(pr.get("mergeStateStatus") or "UNKNOWN").upper()
@@ -4917,7 +5137,9 @@ templates:
         notice = ready_notice
         if state == "MERGED":
             if merge_authorized:
+                check_ticket_evidence(root, ticket)
                 deployment, outcome = ensure_deployment(root, ticket, url, merge_commit or head, pr, fixture)
+                check_ticket_evidence(root, ticket)
                 email_result = notify_merge(
                     root, ticket, url, merge_commit or head, merged_by,
                     str(pr.get("title") or ""), checks, deployment, outcome,
@@ -4927,6 +5149,7 @@ templates:
                     f"`{merged_by or 'unknown'}` for {url} at `{merge_commit or head}`; "
                     f"{outcome}; merge email {email_result.lower()}; moved ticket to Done."
                 )
+                check_ticket_evidence(root, ticket)
                 transition(root, ticket, "done", "lead", comment)
                 notice = (
                     f"DONE {ticket.stem}: authorized merge by {merged_by or 'unknown'}; "
@@ -4939,8 +5162,9 @@ templates:
                     "automatic completion are blocked because the merger is not on "
                     "the authorized merge list for this repository."
                 )
+                check_ticket_evidence(root, ticket)
                 transition(root, ticket, "testing", current_owner, comment)
-        elif broken and implementation_owner in {"dev", "devops"}:
+        elif broken and implementation_owner in {"dev", "dev-2", "devops"}:
             reasons = []
             if checks["state"] == "failed":
                 reasons.append("hosted checks failed")
@@ -4953,6 +5177,7 @@ templates:
                 + "; ".join(reasons)
                 + f". Returned to {implementation_owner}."
             )
+            check_ticket_evidence(root, ticket)
             transition(root, ticket, "in-progress", implementation_owner, comment)
         else:
             detail = (
@@ -4961,6 +5186,7 @@ templates:
                 f"mergeable={mergeable}; merge-state={merge_status}"
             )
             comment = f"- {timestamp} (PR sync): {url} changed — {detail}."
+            check_ticket_evidence(root, ticket)
             transition(root, ticket, "testing", current_owner, comment)
 
         atomic_json(
@@ -4991,6 +5217,8 @@ templates:
 
         root = Path(args.root).resolve()
         tickets = canonical_testing_tickets(root)
+        # Validate the recovered board too, before any external effects.
+        guard(root, "sync", False)
         if args.pr_json_file and len(tickets) != 1:
             raise ValueError("--pr-json-file requires exactly one testing ticket")
 
@@ -5020,53 +5248,55 @@ templates:
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
             for ticket in tickets:
                 try:
-                    notice = process_ticket(
-                        root, ticket, state_root, authorized, lead_mergers,
-                        args.pr_json_file, args.dry_run, args.exceptions_only,
-                    )
-                    if notice:
-                        notices.append(notice)
-                except MaintenanceApprovalPending as exc:
-                    text = ticket.read_text(encoding="utf-8")
-                    if field(text, "Owner") != "lead" or field(text, "Actionability") != "active":
-                        transition(
-                            root, ticket, "testing", "lead",
-                            f"- {utc_stamp()} (PR sync): exact maintenance plan "
-                            f"`{exc.plan.name}` / SHA-256 `{exc.fingerprint}` needs a Lead "
-                            "maintenance deploy (see notes/runbooks/release-deployment.md); "
-                            "automatic deployment, failure evidence, and failure notification "
-                            "were skipped.",
-                            "active",
-                        )
-                except HumanApprovalPending as exc:
-                    text = ticket.read_text(encoding="utf-8")
-                    if args.dry_run:
-                        notices.append(f"PENDING {ticket.stem}: awaits RJ closeout approval")
-                    elif field(text, "Owner") != "lead" or field(text, "Actionability") != "waiting":
-                        transition(
-                            root, ticket, "testing", "lead",
-                            f"- {utc_stamp()} (closeout sync): evidence and verification pass; "
-                            "changes to high-risk guardrail files ("
-                            + ", ".join(f"`{path}`" for path in exc.paths)
-                            + ") need RJ's closeout approval. RJ was notified.",
-                            "waiting",
-                        )
-                except AdapterStaged as exc:
-                    text = ticket.read_text(encoding="utf-8")
-                    if field(text, "Owner") != "lead" or field(text, "Actionability") != "waiting":
-                        transition(
-                            root, ticket, "testing", "lead",
-                            f"- {utc_stamp()} (PR sync): the deployment adapter for "
-                            f"`{exc.repository}` is staged (`enabled: false`) pending its QA; "
-                            "automatic deployment, failure evidence, and failure notification "
-                            "were skipped.",
-                            "waiting",
-                        )
-                except PreviousDeploymentFailure:
-                    # The first failure was already persisted and notified. Replaying the
-                    # same deterministic attempt would only repeat stderr and deployment
-                    # work. Recovery must use release-deploy.py with a new attempt id.
-                    continue
+                    with ticket_evidence(root, ticket):
+                        try:
+                            notice = process_ticket(
+                                root, ticket, state_root, authorized, lead_mergers,
+                                args.pr_json_file, args.dry_run, args.exceptions_only,
+                            )
+                            if notice:
+                                notices.append(notice)
+                        except MaintenanceApprovalPending as exc:
+                            text = evidence_text(root, ticket)
+                            if field(text, "Owner") != "lead" or field(text, "Actionability") != "active":
+                                transition(
+                                    root, ticket, "testing", "lead",
+                                    f"- {utc_stamp()} (PR sync): exact maintenance plan "
+                                    f"`{exc.plan.name}` / SHA-256 `{exc.fingerprint}` needs a Lead "
+                                    "maintenance deploy (see notes/runbooks/release-deployment.md); "
+                                    "automatic deployment, failure evidence, and failure notification "
+                                    "were skipped.",
+                                    "active",
+                                )
+                        except HumanApprovalPending as exc:
+                            text = evidence_text(root, ticket)
+                            if args.dry_run:
+                                notices.append(f"PENDING {ticket.stem}: awaits RJ closeout approval")
+                            elif field(text, "Owner") != "lead" or field(text, "Actionability") != "waiting":
+                                transition(
+                                    root, ticket, "testing", "lead",
+                                    f"- {utc_stamp()} (closeout sync): evidence and verification pass; "
+                                    "changes to high-risk guardrail files ("
+                                    + ", ".join(f"`{path}`" for path in exc.paths)
+                                    + ") need RJ's closeout approval. RJ was notified.",
+                                    "waiting",
+                                )
+                        except AdapterStaged as exc:
+                            text = evidence_text(root, ticket)
+                            if field(text, "Owner") != "lead" or field(text, "Actionability") != "waiting":
+                                transition(
+                                    root, ticket, "testing", "lead",
+                                    f"- {utc_stamp()} (PR sync): the deployment adapter for "
+                                    f"`{exc.repository}` is staged (`enabled: false`) pending its QA; "
+                                    "automatic deployment, failure evidence, and failure notification "
+                                    "were skipped.",
+                                    "waiting",
+                                )
+                        except PreviousDeploymentFailure:
+                            # The first failure was already persisted and notified. Replaying the
+                            # same deterministic attempt would only repeat stderr and deployment
+                            # work. Recovery must use release-deploy.py with a new attempt id.
+                            continue
                 except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as exc:
                     errors.append(f"{ticket.name}: {exc}")
 
@@ -5083,6 +5313,7 @@ templates:
         except (OSError, ValueError) as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             raise SystemExit(2)
+
   team.scripts_pr_watcher_dedupe_py: |
     #!/usr/bin/env python3
     """PR watcher helper: build a stable PR-state fingerprint + persist last-seen.
@@ -5290,6 +5521,8 @@ templates:
     from datetime import datetime, timezone
     from pathlib import Path
     from typing import Any
+    sys.dont_write_bytecode = True
+    from pipeline_evidence import canonical_pr, require_pr_identity
 
     PR_RE = re.compile(r"https://github\.com/([^/\s)]+)/([^/\s)]+)/pull/(\d+)")
     SHA_RE = re.compile(r"^[0-9a-f]{40}$", re.I)
@@ -5324,6 +5557,8 @@ templates:
 
 
     def ticket_path(root: Path, ticket_id: str) -> Path:
+        if not re.fullmatch(r"[0-9]{4}", ticket_id):
+            raise ValueError("ticket ID must contain exactly four digits")
         found = []
         for lane in ("testing", "done", "in-progress", "backlog"):
             found += [p for p in (root / "work" / lane).glob(f"{ticket_id}-*.md") if TICKET_RE.fullmatch(p.name)]
@@ -5333,11 +5568,12 @@ templates:
 
 
     def ticket_pr(path: Path) -> tuple[str, str, str]:
-        matches = list(PR_RE.finditer(path.read_text(encoding="utf-8")))
-        if not matches:
-            raise ValueError(f"{path.name} has no GitHub PR URL")
-        match = matches[-1]
-        return match.group(0), f"{match.group(1)}/{match.group(2)}", match.group(3)
+        url = canonical_pr(path.read_text(encoding="utf-8"))
+        if not url:
+            raise ValueError(f"{path.name} has no canonical PR field")
+        match = PR_RE.fullmatch(url)
+        return url, f"{match.group(1)}/{match.group(2)}", match.group(3)
+
 
 
     def pr_data(url: str, number: str, fixture_dir: Path | None) -> dict[str, Any]:
@@ -5415,7 +5651,14 @@ templates:
         )
         if proc.returncode:
             raise RuntimeError(proc.stderr.strip() or "deployment failure notification failed")
-        return proc.stdout.strip()
+        result = proc.stdout.strip()
+        if result not in {"SENT", "ALREADY_SENT"}:
+            raise RuntimeError("deployment failure notification did not confirm delivery")
+        value = json.loads(evidence.read_text(encoding="utf-8"))
+        value["notificationStatus"] = "sent"
+        value["notifiedAt"] = now()
+        atomic_json(evidence, value)
+        return result
 
 
     def evidence_key(repository: str, revision: str, tickets: list[str]) -> str:
@@ -5454,6 +5697,7 @@ templates:
             raise ValueError("cross-repository deployment batches are not allowed")
         for ticket_id, url, repository, number in selected:
             data = pr_data(url, number, args.pr_fixture_dir)
+            require_pr_identity(data, url)
             commit = str((data.get("mergeCommit") or {}).get("oid") or "").lower()
             if str(data.get("state") or "").upper() != "MERGED" or not SHA_RE.fullmatch(commit):
                 raise ValueError(f"ticket {ticket_id} PR is not verified merged")
@@ -5477,20 +5721,9 @@ templates:
             raise ValueError(f"deployment adapter for {repository} is staged (enabled=false); enable it after QA PASS")
         environment = str(adapter.get("environment") or "")
         default_branch = str(adapter.get("defaultBranch") or "")
-        workdir = Path(str(adapter.get("workingDirectory") or "")).resolve()
-        timeout = int(adapter.get("timeoutSeconds") or 600)
-        if not environment or not default_branch or not workdir.is_dir() or timeout < 1:
-            raise ValueError("deployment adapter environment/defaultBranch/workingDirectory/timeout is invalid")
-        if any(record["baseRefName"] != default_branch for record in records):
-            raise ValueError(f"every PR must target configured default branch {default_branch}")
-        expected_cmd = argv(adapter.get("expectedRevisionCommand"), "expectedRevisionCommand")
-        deploy_cmd = argv(adapter.get("deployCommand"), "deployCommand")
-        deployed_cmd = argv(adapter.get("deployedRevisionCommand"), "deployedRevisionCommand")
-        health_cmd = argv(adapter.get("healthCommand"), "healthCommand")
-        maintenance_args = []
-        if args.maintenance_plan:
-            maintenance_args = argv(adapter.get("maintenanceArguments"), "maintenanceArguments")
         attempt_id = args.attempt_id or str(uuid.uuid4())
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", attempt_id):
+            raise ValueError("attempt ID must be a bounded filename-safe identifier")
         base = {
             "schemaVersion": 1, "attemptId": attempt_id, "repository": repository,
             "environment": environment, "defaultBranch": default_branch, "covered": records,
@@ -5503,64 +5736,87 @@ templates:
         # waiter then finds the winner's success evidence and returns idempotently.
         lock_path = root / "shared-context" / "deployments" / f".{re.sub(r'[^A-Za-z0-9_.-]', '_', repository)}.lock"
         lock_path.parent.mkdir(parents=True, exist_ok=True)
-        lock = lock_path.open("a+", encoding="utf-8")
-        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-        if failure_path.exists():
-            notification = notify_failure(root, failure_path)
-            print(f"DEPLOYMENT_FAILED {failure_path} notification={notification}", file=sys.stderr)
-            return 1
-        stage = "expected-revision"
-        try:
-            requested = execute(expected_cmd, workdir, timeout).splitlines()[-1].strip().lower()
-            if not SHA_RE.fullmatch(requested):
-                raise RuntimeError("expected revision command did not return a full commit SHA")
-            base["requestedRevision"] = requested
-            for record in records:
-                check = subprocess.run(
-                    ["git", "-C", str(workdir), "merge-base", "--is-ancestor", record["mergeCommit"], requested],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-                )
-                if check.returncode:
-                    raise RuntimeError(f"requested revision does not contain merge commit for ticket {record['ticket']}")
-            replacements = {"revision": requested}
-            if args.maintenance_plan:
-                stage = "maintenance-approval"
-                plan_path, plan_sha256 = approved_maintenance_plan(
-                    root, args.maintenance_plan, args.approved_plan_sha256, requested
-                )
-                replacements.update({
-                    "maintenancePlan": str(plan_path),
-                    "approvedPlanSha256": plan_sha256,
-                })
-                base["maintenancePlanSha256"] = plan_sha256
-            success_path = root / "shared-context" / "deployments" / "success" / f"{evidence_key(repository, requested, ticket_ids)}.json"
-            if success_path.exists():
+        with lock_path.open("a+", encoding="utf-8") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            if failure_path.exists():
+                previous = json.loads(failure_path.read_text(encoding="utf-8"))
+                if (not isinstance(previous, dict) or previous.get("schemaVersion") != 1
+                        or previous.get("status") != "failure" or previous.get("attemptId") != attempt_id
+                        or previous.get("repository") != repository or previous.get("covered") != records):
+                    raise ValueError("attempt ID already belongs to different or invalid deployment evidence")
+                notification = ("ALREADY_SENT" if previous.get("notificationStatus") == "sent"
+                                else notify_failure(root, failure_path))
+                print(f"DEPLOYMENT_FAILED {failure_path} notification={notification}", file=sys.stderr)
+                return 1
+            stage = "adapter-validation"
+            try:
+                from operational_policy import canonical
+                workdir = canonical(adapter.get("workingDirectory"))
+                if str(workdir) != policy["repositories"][repository]:
+                    raise ValueError("deployment working directory is not the authorized repository")
+                timeout = int(adapter.get("timeoutSeconds") or 600)
+                if not environment or not default_branch or not workdir.is_dir() or timeout < 1:
+                    raise ValueError("deployment adapter environment/defaultBranch/workingDirectory/timeout is invalid")
+                if any(record["baseRefName"] != default_branch for record in records):
+                    raise ValueError(f"every PR must target configured default branch {default_branch}")
+                expected_cmd = argv(adapter.get("expectedRevisionCommand"), "expectedRevisionCommand")
+                deploy_cmd = argv(adapter.get("deployCommand"), "deployCommand")
+                deployed_cmd = argv(adapter.get("deployedRevisionCommand"), "deployedRevisionCommand")
+                health_cmd = argv(adapter.get("healthCommand"), "healthCommand")
+                maintenance_args = []
+                if args.maintenance_plan:
+                    maintenance_args = argv(adapter.get("maintenanceArguments"), "maintenanceArguments")
+                stage = "expected-revision"
+                requested = execute(expected_cmd, workdir, timeout).strip().split("\n")[-1].strip().lower()
+                if not SHA_RE.fullmatch(requested):
+                    raise RuntimeError("expected revision command did not return a full commit SHA")
+                base["requestedRevision"] = requested
+                for record in records:
+                    check = subprocess.run(
+                        ["git", "-C", str(workdir), "merge-base", "--is-ancestor", record["mergeCommit"], requested],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                    )
+                    if check.returncode:
+                        raise RuntimeError(f"requested revision does not contain merge commit for ticket {record['ticket']}")
+                replacements = {"revision": requested}
+                if args.maintenance_plan:
+                    stage = "maintenance-approval"
+                    plan_path, plan_sha256 = approved_maintenance_plan(
+                        root, args.maintenance_plan, args.approved_plan_sha256, requested
+                    )
+                    replacements.update({
+                        "maintenancePlan": str(plan_path),
+                        "approvedPlanSha256": plan_sha256,
+                    })
+                    base["maintenancePlanSha256"] = plan_sha256
+                success_path = root / "shared-context" / "deployments" / "success" / f"{evidence_key(repository, requested, ticket_ids)}.json"
+                if success_path.exists():
+                    print(success_path)
+                    return 0
+                stage = "deploy"
+                execute(deploy_cmd + maintenance_args, workdir, timeout, replacements)
+                stage = "deployed-revision"
+                deployed = execute(deployed_cmd, workdir, timeout, replacements).strip().split("\n")[-1].strip().lower()
+                if deployed != requested:
+                    raise RuntimeError(f"deployed revision mismatch: expected {requested}, observed {deployed or 'empty'}")
+                stage = "health"
+                health = execute(health_cmd, workdir, timeout, replacements)
+                success = {
+                    **base, "status": "success", "deployedRevision": deployed, "healthResult": "pass",
+                    "healthSummary": safe_error(health) or "healthy", "completedAt": now(),
+                }
+                atomic_json(success_path, success)
                 print(success_path)
                 return 0
-            stage = "deploy"
-            execute(deploy_cmd + maintenance_args, workdir, timeout, replacements)
-            stage = "deployed-revision"
-            deployed = execute(deployed_cmd, workdir, timeout, replacements).splitlines()[-1].strip().lower()
-            if deployed != requested:
-                raise RuntimeError(f"deployed revision mismatch: expected {requested}, observed {deployed or 'empty'}")
-            stage = "health"
-            health = execute(health_cmd, workdir, timeout, replacements)
-            success = {
-                **base, "status": "success", "deployedRevision": deployed, "healthResult": "pass",
-                "healthSummary": safe_error(health) or "healthy", "completedAt": now(),
-            }
-            atomic_json(success_path, success)
-            print(success_path)
-            return 0
-        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
-            failure = {
-                **base, "status": "failure", "failedStage": stage, "failureAt": now(),
-                "errorSummary": "deployment command timed out" if isinstance(exc, subprocess.TimeoutExpired) else safe_error(str(exc)),
-            }
-            atomic_json(failure_path, failure)
-            notification = notify_failure(root, failure_path)
-            print(f"DEPLOYMENT_FAILED {failure_path} notification={notification}", file=sys.stderr)
-            return 1
+            except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+                failure = {
+                    **base, "status": "failure", "failedStage": stage, "failureAt": now(),
+                    "errorSummary": "deployment command timed out" if isinstance(exc, subprocess.TimeoutExpired) else safe_error(str(exc)),
+                }
+                atomic_json(failure_path, failure)
+                notification = notify_failure(root, failure_path)
+                print(f"DEPLOYMENT_FAILED {failure_path} notification={notification}", file=sys.stderr)
+                return 1
 
 
     if __name__ == "__main__":
@@ -8264,6 +8520,12 @@ templates:
       local owner="$1"
       local currentLane="$2"
 
+      # Worker ownership in backlog is a queue, not activation.
+      if [[ "$currentLane" == "backlog" && "$owner" =~ ^(lead|dev|dev-2|devops)$ ]]; then
+        echo "$currentLane"
+        return 0
+      fi
+
       if [[ ! -f "$flow" ]]; then
         echo "$currentLane"
         return 0
@@ -8328,11 +8590,13 @@ templates:
     echo "OK"
   team.scripts_ticket_transition_py: |
     #!/usr/bin/env python3
-    """Atomic, locked transitions for the file-first development ticket board."""
+    """Journaled, locked transitions for the file-first development ticket board."""
 
     from __future__ import annotations
 
     import argparse
+    import hashlib
+    import json
     import fcntl
     import os
     import re
@@ -8345,12 +8609,12 @@ templates:
     LANES = ("backlog", "in-progress", "testing", "done")
     IMPLEMENTATION_OWNERS = {"dev", "dev-2", "devops"}
     ALLOWED_OWNERS = {
-        "backlog": {"lead"},
+        "backlog": {"lead"} | IMPLEMENTATION_OWNERS,
         "in-progress": IMPLEMENTATION_OWNERS,
         "testing": {"test", "lead"},
         "done": {"lead"},
     }
-    FIELD_RE = re.compile(r"^(Owner|Status|Implementation Owner):\s*(.*?)\s*$", re.MULTILINE)
+    JOURNAL = ".ticket-transition-journal.json"
 
 
     def utc_stamp() -> str:
@@ -8358,36 +8622,74 @@ templates:
 
 
     def resolve_ticket(root: Path, ticket: str) -> Path:
+        if re.fullmatch(r"\d{1,4}", ticket):
+            ticket = ticket.zfill(4)
         candidate = Path(ticket)
+        if ".." in candidate.parts:
+            raise ValueError("Canonical ticket paths must not contain traversal")
         if candidate.is_absolute() and candidate.is_file():
-            matches = [candidate.resolve()]
+            matches = [candidate]
         elif candidate.is_file():
-            matches = [(Path.cwd() / candidate).resolve()]
+            matches = [Path.cwd() / candidate]
         else:
             needle = candidate.name
             matches = []
             for lane in LANES:
                 lane_dir = root / "work" / lane
-                matches.extend(path.resolve() for path in lane_dir.glob(needle))
-                if not matches and re.fullmatch(r"\d{4}", needle):
-                    matches.extend(path.resolve() for path in lane_dir.glob(f"{needle}-*.md"))
+                matches.extend(lane_dir.glob(needle))
+                if not needle.endswith(".md"):
+                    matches.extend(lane_dir.glob(needle + ".md"))
+                if re.fullmatch(r"\d{4}", needle):
+                    matches.extend(lane_dir.glob(f"{needle}-*.md"))
 
         matches = sorted(set(matches))
         if len(matches) != 1:
             raise ValueError(f"Expected exactly one canonical ticket for {ticket!r}; found {len(matches)}")
 
         path = matches[0]
+        if any(part.is_symlink() for part in (root / "work", path.parent, path)):
+            raise ValueError("Canonical ticket paths must not contain symlinks")
+        path = path.resolve()
         work_root = (root / "work").resolve()
-        if work_root not in path.parents or path.parent.name not in LANES:
+        if path.parent.parent != work_root or path.parent.name not in LANES:
             raise ValueError(f"Ticket must be a canonical work/<lane>/*.md file: {path}")
         if path.suffix != ".md" or any(marker in path.name for marker in (".orig", ".bak")):
             raise ValueError(f"Refusing non-canonical ticket artifact: {path}")
+        match = re.fullmatch(r"(\d{4,})-[A-Za-z0-9][A-Za-z0-9._-]*\.md", path.name)
+        if not match:
+            raise ValueError("Invalid canonical ticket filename")
+        duplicates = [item for lane in LANES
+                      for item in (root / "work" / lane).glob(f"{match.group(1)}-*.md")]
+        if len(duplicates) != 1:
+            raise ValueError("Expected exactly one canonical ticket for this ticket number")
         return path
 
 
+    def validate_ticket_text(text):
+        if re.search(r"[\v\f\x1c-\x1e\x85\u2028\u2029]|\r(?!\n)", text):
+            raise ValueError("Ambiguous ticket line boundary; only LF or CRLF is supported")
+        return text
+
+    def ticket_lines(text, keepends=False):
+        parts = validate_ticket_text(text).split("\n")
+        lines = [part + "\n" for part in parts[:-1]]
+        if parts[-1]: lines.append(parts[-1])
+        return lines if keepends else [line.removesuffix("\n").removesuffix("\r") for line in lines]
+
+    def fields(text: str) -> dict:
+        result = {}
+        for line in ticket_lines(text):
+            match = re.fullmatch(r"([A-Za-z][A-Za-z -]*):[ \t]*(.*)", line)
+            if match:
+                key, value = match.groups()
+                if key in result:
+                    raise ValueError("Duplicate ticket field: " + key)
+                result[key] = value.strip()
+        return result
+
+
     def optional_field(text: str, key: str) -> str | None:
-        match = re.search(rf"^{re.escape(key)}:\s*(.*?)\s*$", text, re.MULTILINE)
-        return match.group(1) if match else None
+        return fields(text).get(key)
 
 
     def field(text: str, key: str) -> str:
@@ -8398,21 +8700,20 @@ templates:
 
 
     def replace_field(text: str, key: str, value: str) -> str:
-        pattern = re.compile(rf"^{re.escape(key)}:\s*.*$", re.MULTILINE)
-        if not pattern.search(text):
-            raise ValueError(f"Missing required {key}: field")
-        return pattern.sub(f"{key}: {value}", text, count=1)
+        field(text, key)  # Reject missing/duplicate fields before substituting.
+        pattern = re.compile(rf"^{re.escape(key)}:[^\r\n]*", re.MULTILINE)
+        return pattern.sub(lambda _: f"{key}: {value}", text, count=1)
 
 
     def set_metadata_field(text: str, key: str, value: str) -> str:
-        pattern = re.compile(rf"^{re.escape(key)}:\s*.*$", re.MULTILINE)
-        if pattern.search(text):
-            return pattern.sub(f"{key}: {value}", text, count=1)
-
-        status_line = re.compile(r"^(Status:\s*.*)$", re.MULTILINE)
-        if not status_line.search(text):
-            raise ValueError("Missing required Status: field")
-        return status_line.sub(rf"\1\n{key}: {value}", text, count=1)
+        if optional_field(text, key) is not None:
+            return replace_field(text, key, value)
+        field(text, "Status")
+        status_line = re.compile(r"^Status:[^\r\n]*(\r?\n|$)", re.MULTILINE)
+        def insert(match):
+            newline = match.group(1) or "\n"
+            return match.group(0).rstrip("\r\n") + newline + f"{key}: {value}" + newline
+        return status_line.sub(insert, text, count=1)
 
 
     def append_comment(text: str, comment: str) -> str:
@@ -8424,28 +8725,273 @@ templates:
         return text.rstrip() + "\n" + prefix + comment.strip() + "\n"
 
 
-    def atomic_write(path: Path, text: str) -> None:
-        mode = path.stat().st_mode
+    def persistence_boundary(name: str) -> None:
+        """No-op seam for subprocess crash/fault tests (never environment-controlled)."""
+
+
+    def sync_directory(path: Path) -> None:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(fd)
+            persistence_boundary("directory-fsync")
+        finally:
+            os.close(fd)
+
+
+    def atomic_write(path: Path, text: str, mode: int | None = None) -> None:
+        if mode is None:
+            mode = path.stat().st_mode if path.exists() else 0o600
         fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
         tmp = Path(tmp_name)
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+                persistence_boundary("temp-created")
                 handle.write(text)
                 handle.flush()
+                persistence_boundary("temp-written")
+                os.fchmod(handle.fileno(), mode)
+                persistence_boundary("temp-mode")
                 os.fsync(handle.fileno())
-            os.chmod(tmp, mode)
+                persistence_boundary("file-fsync")
             os.replace(tmp, path)
+            persistence_boundary("file-replace")
+            sync_directory(path.parent)
         finally:
             if tmp.exists():
                 tmp.unlink()
 
 
+    def journal_path(root: Path) -> Path:
+        shared = root / "shared-context"
+        if shared.is_symlink() or (root / "work").is_symlink():
+            raise ValueError("Recovery storage must not contain symlinks")
+        path = shared / JOURNAL
+        if path.is_symlink():
+            raise ValueError("Transition journal must not be a symlink")
+        return path
+
+
+    def recovery_path(root: Path, relative: str) -> Path:
+        if not isinstance(relative, str) or not re.fullmatch(
+                r"work/(backlog|in-progress|testing|done)/[0-9]{4,}-[A-Za-z0-9][A-Za-z0-9._-]*[.]md", relative):
+            raise ValueError("Invalid transition journal path")
+        path = root / relative
+        if path.parent.is_symlink() or path.is_symlink():
+            raise ValueError("Recovery ticket paths must not contain symlinks")
+        if not path.parent.is_dir() or (path.exists() and not path.is_file()):
+            raise ValueError("Invalid transition recovery storage")
+        return path
+
+
+    def clear_journal(path: Path) -> None:
+        path.unlink()
+        persistence_boundary("journal-unlink")
+        sync_directory(path.parent)
+
+
+    def reconcile_locked(root: Path) -> dict:
+        """Rollback uncommitted state. Caller MUST hold shared-context/.ticket-board.lock.
+
+        No recursive flock: services/runners call this BEFORE any board reads.
+        Corruption or unexpected edits block all reads; never guess/overwrite them.
+        """
+        journal = journal_path(root)
+        receipt = {"contract": "ticket-transition-recovery-v1", "recovered": False}
+        if not journal.exists():
+            return receipt
+        record = json.loads(journal.read_bytes())
+        if not isinstance(record, dict) or set(record) != {"contract", "source", "target", "before", "after", "mode"}:
+            raise ValueError("Invalid transition journal")
+        if record["contract"] != "ticket-transition-journal-v1":
+            raise ValueError("Unsupported transition journal")
+        source, target = (recovery_path(root, record[k]) for k in ("source", "target"))
+        before, after, mode = (record[k] for k in ("before", "after", "mode"))
+        if (source.name != target.name or not isinstance(before, str) or not isinstance(after, str)
+                or type(mode) is not int or not 0 <= mode <= 0o7777
+                or field(before, "Status") != source.parent.name or field(after, "Status") != target.parent.name):
+            raise ValueError("Invalid transition journal metadata")
+        number = source.name.split("-", 1)[0]
+        for lane in LANES:
+            directory = root / "work" / lane
+            if directory.is_symlink():
+                raise ValueError("Recovery lane symlink rejected")
+            for path in directory.glob(number + "-*.md"):
+                if path not in {source, target}:
+                    raise ValueError("Recovery found duplicate ticket number")
+        source_text = source.read_bytes().decode("utf-8") if source.exists() else None
+        target_text = target.read_bytes().decode("utf-8") if target.exists() else None
+        if source == target:
+            if source_text not in {before, after}:
+                raise ValueError("Transition recovery conflicts with ticket content")
+        elif source_text is not None:
+            if source_text not in {before, after} or target_text is not None:
+                raise ValueError("Transition recovery conflicts with ticket content")
+        elif target_text == after:
+            os.replace(target, source)
+            persistence_boundary("rollback-lane-rename")
+        else:
+            raise ValueError("Transition recovery missing or conflicting ticket")
+        # Always fsync source and both directories, including after a recovery crash.
+        atomic_write(source, before, mode)
+        sync_directory(target.parent)
+        clear_journal(journal)
+        receipt["recovered"] = True
+        return receipt
+
+
+    def persist_transition(root: Path, source: Path, target: Path, before: str, after: str) -> None:
+        journal = journal_path(root)
+        record = {"contract": "ticket-transition-journal-v1", "source": str(source.relative_to(root)),
+                  "target": str(target.relative_to(root)), "before": before, "after": after,
+                  "mode": source.stat().st_mode & 0o7777}
+        try:
+            # A durable undo record precedes EVERY mutation of canonical ticket state.
+            atomic_write(journal, json.dumps(record, ensure_ascii=False) + "\n", 0o600)
+            atomic_write(source, after, record["mode"])
+            if target != source:
+                os.replace(source, target)
+                persistence_boundary("lane-rename")
+                sync_directory(source.parent)
+                sync_directory(target.parent)
+            clear_journal(journal)  # Commit; only after both lane entries are durable.
+        except BaseException:
+            # A normal failure restores exact original bytes immediately. If recovery
+            # also fails, keep the journal: every supported reader must retry or block.
+            reconcile_locked(root)
+            raise
+
+
+    def transition_locked(root: Path, *, ticket: str, operation: str = "transition",
+                          to_lane: str | None = None, owner: str | None = None,
+                          actionability: str | None = None, comment: str = "",
+                          dry_run: bool = False, expected_revision: str | None = None,
+                          synchronizer_owned: bool = False) -> dict:
+        """Apply shared semantics. Caller MUST hold shared-context/.ticket-board.lock.
+
+        Service callers pass expected_revision and own the lock across read,
+        validation, this operation and the final receipt. No recursive flock.
+        Generic service callers must not set synchronizer_owned.
+        """
+        if operation not in {"transition", "assign", "move", "take", "handoff"}:
+            raise ValueError("Unsupported transition operation")
+        if to_lane is not None and to_lane not in LANES:
+            raise ValueError("Invalid target lane")
+        if operation == "transition" and (not to_lane or not owner):
+            raise ValueError("transition requires target lane and owner")
+        if operation == "assign" and (not owner or to_lane):
+            raise ValueError("assignment requires owner and preserves lane")
+        if operation == "move" and not to_lane:
+            raise ValueError("move requires target lane")
+        if actionability is not None and actionability not in {"active", "blocked", "date-gated", "waiting"}:
+            raise ValueError("Invalid actionability")
+        args = argparse.Namespace(ticket=ticket, operation=operation, to_lane=to_lane,
+                                  owner=owner, actionability=actionability, comment=comment,
+                                  dry_run=dry_run, expected_revision=expected_revision,
+                                  synchronizer_owned=synchronizer_owned)
+        if args.to_lane == "done":
+            from operational_policy import guard
+            guard(str(root), "closeout")
+            if not (args.operation == "transition" and args.synchronizer_owned
+                    and os.environ.get("DEV_TEAM_SYNC_CLOSEOUT") == "pr-state-sync-v1"):
+                raise ValueError("Done transitions are synchronizer-owned; run the configured closeout helper")
+        reconcile_locked(root)
+        source = resolve_ticket(root, args.ticket)
+        text = source.read_bytes().decode("utf-8")
+        before = text
+        revision = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        if args.expected_revision is not None and args.expected_revision != revision:
+            raise ValueError("CONFLICT: ticket revision changed")
+        source_lane = source.parent.name
+        if field(text, "Status") != source_lane:
+            raise ValueError("Ticket Status does not match canonical lane")
+        source_owner = optional_field(text, "Owner") or ""
+        if not source_owner and source_lane != "backlog":
+            raise ValueError("Missing required Owner: field outside backlog")
+        if source_lane == "done" and args.operation in {"take", "handoff"}:
+            raise ValueError("Cannot take or handoff a done ticket (already completed)")
+        if args.operation == "assign":
+            args.to_lane = source_lane
+        elif args.operation == "take":
+            args.to_lane = "in-progress"
+            args.actionability = "active"
+        elif args.operation == "handoff":
+            args.to_lane = "testing"
+        args.owner = args.owner or source_owner
+        if args.to_lane == "done" and args.operation != "transition":
+            raise ValueError("Done transitions are synchronizer-owned; run the configured closeout helper")
+
+        if args.owner not in ALLOWED_OWNERS[args.to_lane]:
+            allowed = ", ".join(sorted(ALLOWED_OWNERS[args.to_lane]))
+            raise ValueError(
+                f"Owner {args.owner!r} is invalid for lane {args.to_lane!r}; allowed: {allowed}"
+            )
+
+        if args.to_lane == "in-progress" and args.owner in IMPLEMENTATION_OWNERS:
+            text = set_metadata_field(text, "Implementation Owner", args.owner)
+        elif source_lane == "in-progress" and source_owner in IMPLEMENTATION_OWNERS:
+            text = set_metadata_field(text, "Implementation Owner", source_owner)
+
+        requested_actionability = args.actionability
+        if args.operation == "move" and args.to_lane == "in-progress":
+            requested_actionability = requested_actionability or "active"
+        if args.to_lane == "in-progress" and source_lane != "in-progress":
+            requested_actionability = requested_actionability or "active"
+
+        effective_actionability = requested_actionability or optional_field(text, "Actionability") or "active"
+        if args.to_lane == "in-progress" and effective_actionability == "active":
+            active = []
+            for path in (root / "work" / "in-progress").glob("*.md"):
+                if path.resolve() == source:
+                    continue
+                try:
+                    candidate_text = path.read_bytes().decode("utf-8")
+                    candidate_owner = field(candidate_text, "Owner")
+                    actionability = optional_field(candidate_text, "Actionability") or "active"
+                    if candidate_owner == args.owner and actionability == "active":
+                        active.append(path.name)
+                except ValueError as exc:
+                    raise ValueError(f"Invalid WIP ticket {path.name}: {exc}") from exc
+            if active:
+                raise ValueError(
+                    f"WIP limit: {args.owner} already owns in-progress ticket(s): "
+                    + ", ".join(sorted(active))
+                )
+
+        target = root / "work" / args.to_lane / source.name
+        if target.parent.is_symlink() or target.is_symlink():
+            raise ValueError("Canonical ticket targets must not contain symlinks")
+        if target.resolve() != source and target.exists():
+            raise ValueError(f"Target already exists: {target}")
+
+        text = set_metadata_field(text, "Owner", args.owner)
+        text = replace_field(text, "Status", args.to_lane)
+        if requested_actionability:
+            text = set_metadata_field(text, "Actionability", requested_actionability)
+        text = append_comment(text, args.comment)
+        fields(text)  # Comments must not inject duplicate metadata into the journal.
+        if not args.dry_run:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            sync_directory(target.parent.parent)
+            persist_transition(root, source, target, before, text)
+
+        return {"contract": "ticket-transition-v1", "operation": operation,
+                "from": str(source), "to": str(target), "dryRun": dry_run,
+                "revision": hashlib.sha256(text.encode("utf-8")).hexdigest(), "content": text}
+
+
     def main() -> int:
         parser = argparse.ArgumentParser()
         parser.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
-        parser.add_argument("--ticket", required=True, help="Ticket id, basename, glob, or canonical path")
-        parser.add_argument("--to-lane", required=True, choices=LANES)
-        parser.add_argument("--owner", required=True)
+        parser.add_argument("--ticket", help="Ticket id, basename, glob, or canonical path")
+        recovery = parser.add_mutually_exclusive_group()
+        recovery.add_argument("--reconcile", action="store_true", help="Recover under the shared board lock")
+        recovery.add_argument("--reconcile-locked", action="store_true", help="Recover; caller already holds shared board lock")
+        parser.add_argument("--to-lane", choices=LANES)
+        parser.add_argument("--owner")
+        parser.add_argument("--operation", choices=("transition", "assign", "move", "take", "handoff"), default="transition")
+        parser.add_argument("--dry-run", action="store_true")
+        parser.add_argument("--json", action="store_true")
+        parser.add_argument("--expected-revision")
         parser.add_argument(
             "--actionability",
             choices=("active", "blocked", "date-gated", "waiting"),
@@ -8460,6 +9006,17 @@ templates:
         if args.to_lane == "done":
             guard(args.root, "closeout")
 
+        recovering = args.reconcile or args.reconcile_locked
+        if not recovering and not args.ticket:
+            parser.error("--ticket is required")
+        if not recovering and args.operation == "transition" and (not args.to_lane or not args.owner):
+            parser.error("--to-lane and --owner are required for a transition")
+        if args.operation == "assign" and (not args.owner or args.to_lane):
+            parser.error("assignment requires --owner and preserves the current lane")
+        if args.operation == "move" and not args.to_lane:
+            parser.error("move requires --to-lane")
+        if args.operation != "transition" and args.to_lane == "done":
+            raise ValueError("Done transitions are synchronizer-owned; run the configured closeout helper")
         root = Path(args.root).resolve()
         if args.to_lane == "done" and not (
             args.synchronizer_owned
@@ -8468,67 +9025,29 @@ templates:
             raise ValueError(
                 "Done transitions are synchronizer-owned; run the configured closeout helper"
             )
+        if args.reconcile_locked:
+            print(json.dumps(reconcile_locked(root)))
+            return 0
         lock_path = root / "shared-context" / ".ticket-board.lock"
+        if lock_path.parent.is_symlink() or lock_path.is_symlink():
+            raise ValueError("Ticket board lock must not use symlinks")
         lock_path.parent.mkdir(parents=True, exist_ok=True)
 
         with lock_path.open("a+", encoding="utf-8") as lock:
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-            source = resolve_ticket(root, args.ticket)
-            text = source.read_text(encoding="utf-8")
-            source_lane = source.parent.name
-            source_owner = field(text, "Owner")
-
-            if args.owner not in ALLOWED_OWNERS[args.to_lane]:
-                allowed = ", ".join(sorted(ALLOWED_OWNERS[args.to_lane]))
-                raise ValueError(
-                    f"Owner {args.owner!r} is invalid for lane {args.to_lane!r}; allowed: {allowed}"
-                )
-
-            if source_lane == "in-progress" and source_owner in IMPLEMENTATION_OWNERS:
-                text = set_metadata_field(text, "Implementation Owner", source_owner)
-
-            requested_actionability = args.actionability
-            if args.to_lane == "in-progress" and source_lane != "in-progress":
-                requested_actionability = requested_actionability or "active"
-
-            if args.to_lane == "in-progress" and args.owner in IMPLEMENTATION_OWNERS:
-                active = []
-                for path in (root / "work" / "in-progress").glob("*.md"):
-                    if path.resolve() == source:
-                        continue
-                    try:
-                        candidate_text = path.read_text(encoding="utf-8")
-                        candidate_owner = field(candidate_text, "Owner")
-                        actionability = optional_field(candidate_text, "Actionability") or "active"
-                        if candidate_owner == args.owner and actionability == "active":
-                            active.append(path.name)
-                    except ValueError:
-                        continue
-                if active and source_lane != "in-progress":
-                    raise ValueError(
-                        f"WIP limit: {args.owner} already owns in-progress ticket(s): "
-                        + ", ".join(sorted(active))
-                    )
-
-            target = root / "work" / args.to_lane / source.name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if target.resolve() != source and target.exists():
-                raise ValueError(f"Target already exists: {target}")
-
-            text = replace_field(text, "Owner", args.owner)
-            text = replace_field(text, "Status", args.to_lane)
-            if requested_actionability:
-                text = set_metadata_field(text, "Actionability", requested_actionability)
-            text = append_comment(text, args.comment)
-            atomic_write(source, text)
-
-            if target.resolve() != source:
-                os.replace(source, target)
-
-            print(
-                f"{target.relative_to(root)}: {source_lane}/{source_owner} -> "
-                f"{args.to_lane}/{args.owner}"
+            if args.reconcile:
+                print(json.dumps(reconcile_locked(root)))
+                return 0
+            result = transition_locked(
+                root, ticket=args.ticket, operation=args.operation, to_lane=args.to_lane,
+                owner=args.owner, actionability=args.actionability, comment=args.comment,
+                dry_run=args.dry_run, expected_revision=args.expected_revision,
+                synchronizer_owned=args.synchronizer_owned,
             )
+            if args.json:
+                print(json.dumps(result))
+            else:
+                print(f"{Path(result['to']).relative_to(root)}: transition applied")
         return 0
 
 
@@ -9103,7 +9622,9 @@ templates:
           "shared-context/RELEASE_DEPLOYMENT.md",
           "AGENTS.md",
           "roles/*/AGENTS.md",
-          "roles/*/HEARTBEAT.md"
+          "roles/*/HEARTBEAT.md",
+          "scripts/pipeline_evidence.py",
+          "scripts/operational_policy.py"
         ]
       },
       "scope-parent": {
@@ -9542,7 +10063,248 @@ templates:
       "allowedWorktreeRoots": [],
       "adapterPaths": {}
     }
+  team.scripts_pipeline_evidence_py: |
+    """Shared PR evidence and cooperative board revision admission fences."""
+    import re
+    import fcntl
+    import hashlib
+    import os
+    import stat
+    from contextlib import contextmanager
+    from contextvars import ContextVar
+    from functools import wraps
+    from pathlib import Path
+
+    from datetime import datetime
+
+    PR_PATTERN = r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*"
+    FULL_SHA = re.compile(r"[0-9a-f]{40}", re.I)
+
+
+    def canonical_pr(text):
+        """Only the explicit PR field is authoritative; comments/dependency links are not."""
+        values = re.findall(r"^[ \t]*(?:-[ \t]+)?PR:[ \t]*(.*)$", text, re.M)
+        if not values:
+            return None
+        if len(values) != 1:
+            raise RuntimeError("record exactly one canonical PR field")
+        value = values[0].strip().strip("`")
+        if not re.fullmatch(PR_PATTERN, value):
+            raise RuntimeError("canonical PR field must contain one complete GitHub PR URL")
+        return value
+
+
+    def require_pr_identity(pr, url):
+        if not isinstance(pr, dict) or str(pr.get("url") or "").casefold() != url.casefold():
+            raise RuntimeError("observed PR identity does not match the canonical PR field")
+
+
+    def latest_review(text, label):
+        entries = []
+        invalid_index = -1
+        verdict = re.compile(rf"\b{re.escape(label)}:[ \t]*(PASS|FAIL|BLOCKED)\b", re.I)
+        for index, line in enumerate(text.splitlines()):
+            result = verdict.search(line)
+            if not result:
+                continue
+            stamp = re.match(r"^[- ]+(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))? UTC\b", line)
+            if not stamp:
+                invalid_index = index
+                continue  # a newer valid review can supersede older unstructured notes
+            try:
+                when = datetime.strptime(stamp[1] + " " + (stamp[2] or "00:00"), "%Y-%m-%d %H:%M")
+            except ValueError:
+                invalid_index = index
+                continue
+            entries.append((when, index, result[1].upper(), line))
+        latest = max(entries) if entries else None
+        return latest if latest and latest[1] > invalid_index else None
+
+
+    def dated_pass(text, label):
+        entry = latest_review(text, label)
+        return bool(entry and entry[2] == "PASS")
+
+
+    def latest_dated_pass(text, label):
+        entry = latest_review(text, label)
+        return entry[0].strftime("%Y-%m-%d %H:%M") if entry and entry[2] == "PASS" else None
+
+
+    def require_exact_reviews(text, head):
+        if not FULL_SHA.fullmatch(head):
+            raise RuntimeError("PR head must be a full commit SHA")
+        entries = [latest_review(text, label) for label in ("QA", "Lead Review")]
+        for label, entry in zip(("QA", "Lead Review"), entries):
+            shas = set(re.findall(r"\b[0-9a-f]{40}\b", entry[3].lower())) if entry else set()
+            if not entry or entry[2] != "PASS" or shas != {head.lower()}:
+                raise RuntimeError(f"latest dated {label}: PASS must identify only the exact PR head")
+        if entries[1][:2] < entries[0][:2]:
+            raise RuntimeError("Lead review must follow the latest QA PASS")
+
+
+    def exact_reviews(text, head):
+        try:
+            require_exact_reviews(text, head)
+            return True
+        except RuntimeError:
+            return False
+
+
+    # The board lock is shared with the service/runner/transition helper. Do not
+    # launch a CLI which acquires it while holding a boundary below.
+
+    _ACTIVE_EVIDENCE = ContextVar("pipeline_ticket_evidence", default=None)
+
+
+    class EvidenceConflict(RuntimeError):
+        pass
+
+
+    @contextmanager
+    def board_lock(root):
+        path = Path(root) / "shared-context" / ".ticket-board.lock"
+        if path.parent.is_symlink():
+            raise EvidenceConflict("CONFLICT: board lock directory is a symlink")
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise EvidenceConflict("CONFLICT: board lock is not a regular file")
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            # A prior process may have died between lifecycle persistence steps.
+            # Reconcile before any snapshot or evidence-dependent effect.
+            import runpy
+            helper_path = Path(root) / "scripts" / "ticket-transition.py"
+            if helper_path.is_symlink() or helper_path.parent.is_symlink() or not helper_path.is_file():
+                raise EvidenceConflict("CONFLICT: transition recovery helper unavailable")
+            reconcile = runpy.run_path(str(helper_path)).get("reconcile_locked")
+            if not callable(reconcile):
+                raise EvidenceConflict("CONFLICT: transition recovery capability unavailable")
+            reconcile(Path(root).resolve())
+            yield
+        finally:
+            os.close(fd)
+
+
+    def validate_ticket_text(text):
+        if re.search(r"[\v\f\x1c-\x1e\x85\u2028\u2029]|\r(?!\n)", text):
+            raise ValueError("Ambiguous ticket line boundary; only LF or CRLF is supported")
+        return text
+
+    def ticket_lines(text, keepends=False):
+        parts = validate_ticket_text(text).split("\n")
+        lines = [part + "\n" for part in parts[:-1]]
+        if parts[-1]: lines.append(parts[-1])
+        return lines if keepends else [line.removesuffix("\n").removesuffix("\r") for line in lines]
+
+    class TicketEvidence:
+        """Exact bytes/path snapshots; recheck under flock at every effect boundary.
+
+        A supported writer can commit between boundaries, but cannot commit during
+        an admitted effect. An effect already admitted cannot be recalled; the next
+        effect/Done is refused after withdrawal. No stale snapshot is refreshed.
+        """
+        def __init__(self, root, ticket):
+            self.root = Path(root).resolve()
+            self.ticket = Path(ticket).absolute()
+            self.snapshots = {}
+            self.text = self.capture(self.ticket)
+
+        def _read(self, path):
+            if (path.parent.parent != self.root / "work"
+                    or path.parent.name not in {"backlog", "in-progress", "testing", "done"}
+                    or any(p.is_symlink() for p in (self.root / "work", path.parent, path))):
+                raise EvidenceConflict("CONFLICT: noncanonical ticket evidence path")
+            try:
+                raw = path.read_bytes()
+                validate_ticket_text(raw.decode("utf-8"))
+                return raw
+            except OSError as exc:
+                raise EvidenceConflict("CONFLICT: ticket evidence moved or disappeared") from exc
+
+        def _check(self):
+            for path, expected in self.snapshots.items():
+                if self._read(path) != expected:
+                    raise EvidenceConflict("CONFLICT: ticket evidence revision changed")
+
+        def capture(self, path):
+            path = Path(path).absolute()
+            with board_lock(self.root):
+                self._check()
+                raw = self._read(path)
+                self.snapshots.setdefault(path, raw)
+                return raw.decode("utf-8")
+
+        @contextmanager
+        def boundary(self):
+            with board_lock(self.root):
+                self._check()
+                yield self
+
+        def revision(self, path):
+            return hashlib.sha256(self.snapshots[Path(path).absolute()]).hexdigest()
+
+
+    @contextmanager
+    def ticket_evidence(root, ticket):
+        current = _ACTIVE_EVIDENCE.get()
+        if current is not None:
+            if current.root != Path(root).resolve() or current.ticket != Path(ticket).absolute():
+                raise EvidenceConflict("CONFLICT: nested ticket admission differs")
+            yield current
+            return
+        snapshot = TicketEvidence(root, ticket)
+        token = _ACTIVE_EVIDENCE.set(snapshot)
+        try:
+            yield snapshot
+        finally:
+            _ACTIVE_EVIDENCE.reset(token)
+
+
+    def revision_fenced(function):
+        @wraps(function)
+        def wrapped(root, ticket, *args, **kwargs):
+            with ticket_evidence(root, ticket):
+                return function(root, ticket, *args, **kwargs)
+        return wrapped
+
+
+    @contextmanager
+    def evidence_boundary(root, ticket):
+        with ticket_evidence(root, ticket) as snapshot:
+            with snapshot.boundary():
+                yield snapshot
+
+
+    def check_ticket_evidence(root, ticket):
+        with evidence_boundary(root, ticket):
+            pass
+
+
+    def evidence_text(root, path):
+        snapshot = _ACTIVE_EVIDENCE.get()
+        if snapshot is None:
+            return validate_ticket_text(Path(path).read_bytes().decode("utf-8"))
+        if snapshot.root != Path(root).resolve():
+            raise EvidenceConflict("CONFLICT: evidence root differs")
+        return snapshot.capture(path)
+
+
+    def completion_receipt(output):
+        receipt = output.strip()
+        if receipt not in {"SENT", "ALREADY_SENT"}:
+            raise RuntimeError("completion notification requires explicit SENT or ALREADY_SENT receipt")
+        return receipt
+
 files:
+  - path: shared-context/TICKET_DISPATCH.md
+    template: ticket.dispatch.guide
+    scope: team
+    mode: overwrite
+  - path: scripts/pipeline_evidence.py
+    template: team.scripts_pipeline_evidence_py
+    scope: team
+    mode: overwrite
   - path: scripts/operational_policy.py
     template: team.scripts_operational_policy_py
     scope: team

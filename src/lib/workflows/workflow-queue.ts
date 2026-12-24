@@ -8,7 +8,7 @@ export type QueueTask = {
   teamId: string;
   runId: string;
   nodeId: string;
-  kind: 'execute_node';
+  kind: 'execute_node' | 'ticket_pickup';
 };
 
 export type DequeuedTask = {

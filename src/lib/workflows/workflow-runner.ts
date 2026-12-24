@@ -1,3 +1,4 @@
+import { withGraphWorkflowAdmission } from './workflow-graph-guard';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -23,7 +24,7 @@ export * from './workflow-worker';
 export * from './workflow-tick';
 export * from './workflow-approvals';
 
-export async function enqueueWorkflowRun(api: OpenClawPluginApi, opts: {
+async function enqueueWorkflowRunUnlocked(api: OpenClawPluginApi, opts: {
   teamId: string;
   workflowFile: string; // filename under shared-context/workflows/
   trigger?: { kind: string; at?: string };
@@ -123,7 +124,7 @@ export async function enqueueWorkflowRun(api: OpenClawPluginApi, opts: {
   };
 }
 
-export async function runWorkflowRunnerOnce(api: OpenClawPluginApi, opts: {
+async function runWorkflowRunnerOnceUnlocked(api: OpenClawPluginApi, opts: {
   teamId: string;
   leaseSeconds?: number;
   runId?: string;
@@ -283,7 +284,7 @@ export async function runWorkflowRunnerOnce(api: OpenClawPluginApi, opts: {
 }
 
 // eslint-disable-next-line complexity, max-lines-per-function
-export async function runWorkflowOnce(api: OpenClawPluginApi, opts: {
+async function runWorkflowOnceUnlocked(api: OpenClawPluginApi, opts: {
   teamId: string;
   workflowFile: string; // filename under shared-context/workflows/
   trigger?: { kind: string; at?: string };
@@ -376,4 +377,17 @@ export async function runWorkflowOnce(api: OpenClawPluginApi, opts: {
     lane: execRes.lane,
     status: execRes.status,
   };
+}
+
+export async function runWorkflowRunnerOnce(api: OpenClawPluginApi, opts: { teamId: string; leaseSeconds?: number; runId?: string }) {
+  const root = resolveTeamDir(api, opts.teamId);
+  return withGraphWorkflowAdmission(root, () => runWorkflowRunnerOnceUnlocked(api, opts));
+}
+
+export async function enqueueWorkflowRun(api: OpenClawPluginApi, opts: Parameters<typeof enqueueWorkflowRunUnlocked>[1]) {
+  return withGraphWorkflowAdmission(resolveTeamDir(api, opts.teamId), () => enqueueWorkflowRunUnlocked(api, opts));
+}
+
+export async function runWorkflowOnce(api: OpenClawPluginApi, opts: Parameters<typeof runWorkflowOnceUnlocked>[1]) {
+  return withGraphWorkflowAdmission(resolveTeamDir(api, opts.teamId), () => runWorkflowOnceUnlocked(api, opts));
 }

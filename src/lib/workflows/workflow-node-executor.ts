@@ -1,3 +1,4 @@
+import { withGraphWorkflowAdmission } from './workflow-graph-guard';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { OpenClawPluginApi } from 'openclaw/plugin-sdk';
@@ -31,7 +32,7 @@ export async function resolveApprovalBindingTarget(api: OpenClawPluginApi, bindi
 }
 
 // eslint-disable-next-line complexity, max-lines-per-function
-export async function executeWorkflowNodes(opts: {
+async function executeWorkflowNodesUnlocked(opts: {
   api: OpenClawPluginApi;
   teamId: string;
   teamDir: string;
@@ -531,4 +532,8 @@ export async function executeWorkflowNodes(opts: {
   }));
 
   return { ticketPath: curTicketPath, lane: curLane, status: 'completed' };
+}
+
+export async function executeWorkflowNodes(opts: Parameters<typeof executeWorkflowNodesUnlocked>[0]) {
+  return withGraphWorkflowAdmission(opts.teamDir, () => executeWorkflowNodesUnlocked(opts));
 }

@@ -45,5 +45,13 @@ export default tseslint.config(
     rules: {
       "@typescript-eslint/no-explicit-any": "off",
     },
+  },
+  {
+    // Retain the independent QA fixture byte-for-byte, including its unused
+    // create receipt named c. No source rules or test assertions are relaxed.
+    files: ["tests/qa-followup-service.test.ts"],
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["error", { varsIgnorePattern: "^c$" }],
+    },
   }
 );

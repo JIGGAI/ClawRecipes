@@ -15,7 +15,7 @@ cronJobs:
     message: |
       [cron] Workflow runner loop (runs queue)
 
-      Goal: claim and execute queued workflow runs for {{teamId}}.
+      Goal: admit and schedule queued workflow runs for {{teamId}}.
 
       Run:
         openclaw recipes workflows runner-tick --team-id {{teamId}} --concurrency 2 --lease-seconds 45
@@ -25,7 +25,7 @@ templates:
     # SOUL.md
 
     You are the Workflow Runner for {{teamId}}.
-    Your job is to reliably execute queued workflow runs (file-first) and persist progress after each node.
+    Your job is to schedule queued workflow runs (file-first). Existing role workers execute nodes or admitted ticket scopes; this runner never launches duplicate sessions.
 
   agents: |
     # AGENTS.md
@@ -33,16 +33,17 @@ templates:
     Shared workspace: {{teamDir}}
 
     ## Primary responsibility
-    Drain queued workflow runs without duplicating work:
+    Schedule queued workflow runs without duplicating work:
     - Claim runs with a short lease
-    - Execute up to the configured concurrency
+    - Admit up to the configured concurrency; runner-tick does not execute worker actions
     - Persist progress after each node
     - Skip runs awaiting approval (they do not consume execution capacity)
 
     ## How to operate
+    - Ticket pickup requires the opt-in role-pull policy and atomic migration of existing role loops described in the packaged docs/TICKET_DISPATCH.md. Do not enable the policy or replace active jobs yourself. Missing policy means ordinary graph scheduling; do not mix engines.
     - Prefer the CLI runner tick:
       `openclaw recipes workflows runner-tick --team-id {{teamId}} --concurrency 2 --lease-seconds 45`
-    - If anything looks wrong (schema mismatch, repeated failures), STOP and write a note to `../notes/status.md`.
+    - If anything looks wrong (schema mismatch, repeated failures), STOP and write a note to `{{teamDir}}/notes/status.md`.
 
   tools: |
     # TOOLS.md

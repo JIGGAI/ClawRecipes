@@ -1,10 +1,12 @@
+import { withWorkflowSchedulerLock } from './workflow-scheduler-lock';
+import { reconcileTicketDispatch } from './ticket-dispatch';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { OpenClawPluginApi } from 'openclaw/plugin-sdk';
 import { resolveTeamDir } from '../workspace';
 import type { RunLog } from './workflow-types';
-import { enqueueTask } from './workflow-queue';
+import { enqueueTask, hasPendingTaskFor } from './workflow-queue';
 import { readTextFile } from './workflow-runner-io';
 import {
   normalizeWorkflow,
@@ -14,7 +16,7 @@ import {
 } from './workflow-utils';
 
 // eslint-disable-next-line complexity, max-lines-per-function
-export async function runWorkflowRunnerTick(api: OpenClawPluginApi, opts: {
+async function runWorkflowRunnerTickUnlocked(api: OpenClawPluginApi, opts: {
   teamId: string;
   concurrency?: number;
   leaseSeconds?: number;
@@ -32,6 +34,7 @@ export async function runWorkflowRunnerTick(api: OpenClawPluginApi, opts: {
   const concurrency = typeof opts.concurrency === 'number' && opts.concurrency > 0 ? Math.floor(opts.concurrency) : 1;
   const leaseSeconds = typeof opts.leaseSeconds === 'number' && opts.leaseSeconds > 0 ? opts.leaseSeconds : 300;
   const now = Date.now();
+  let alreadyActive = 0;
 
   const entries = await fs.readdir(runsDir);
   const candidates: Array<{ file: string; run: RunLog }> = [];
@@ -54,6 +57,13 @@ export async function runWorkflowRunnerTick(api: OpenClawPluginApi, opts: {
 
     try {
       const run = JSON.parse(await readTextFile(runPath)) as RunLog;
+      if ((run as unknown as { kind?: string }).kind === 'ticket_dispatch') continue;
+      if (run.status === 'running' && Date.parse(String(run.claimExpiresAt)) <= now) {
+        // Scheduler-only execution: recover interrupted admission, dedup queue below.
+        run.status = 'queued'; run.claimedBy = null; run.claimExpiresAt = null;
+        await fs.writeFile(runPath, JSON.stringify(run, null, 2));
+      }
+      if (['running', 'waiting_workers'].includes(run.status)) alreadyActive++;
       if (run.status !== 'queued') continue;
       const exp = run.claimExpiresAt ? Date.parse(String(run.claimExpiresAt)) : 0;
       const claimed = !!run.claimedBy && exp > now;
@@ -103,7 +113,7 @@ export async function runWorkflowRunnerTick(api: OpenClawPluginApi, opts: {
 
   const claimed: Array<{ file: string; run: RunLog }> = [];
   for (const c of candidates) {
-    if (claimed.length >= concurrency) break;
+    if (claimed.length >= Math.max(0, concurrency - alreadyActive)) break;
     const run = await tryClaim(c.file);
     if (run) claimed.push({ file: c.file, run });
   }
@@ -160,7 +170,7 @@ export async function runWorkflowRunnerTick(api: OpenClawPluginApi, opts: {
       const assignedAgentId = String(node?.assignedTo?.agentId ?? '').trim();
       if (!assignedAgentId) throw new Error(`Node ${node.id} missing assignedTo.agentId (required for pull-based execution)`);
 
-      await enqueueTask(teamDir, assignedAgentId, {
+      if (!await hasPendingTaskFor(teamDir, assignedAgentId, { runId: run.runId, nodeId: node.id })) await enqueueTask(teamDir, assignedAgentId, {
         teamId,
         runId: run.runId,
         nodeId: node.id,
@@ -193,4 +203,15 @@ export async function runWorkflowRunnerTick(api: OpenClawPluginApi, opts: {
 
   const results = await Promise.all(claimed.map((c) => execClaimed(c.file, c.run)));
   return { ok: true as const, teamId, claimed: claimed.length, results };
+}
+
+export async function runWorkflowRunnerTick(api: OpenClawPluginApi, opts: { teamId: string; concurrency?: number; leaseSeconds?: number }) {
+  const root = resolveTeamDir(api, opts.teamId);
+  return withWorkflowSchedulerLock(root, async () => {
+    const tickets = await reconcileTicketDispatch(root, opts.teamId);
+    // Role-pull mode exclusively owns these team workers; do not mix graph execution.
+    if (tickets.enabled) return { ok: true as const, teamId: opts.teamId, claimed: 0, tickets };
+    const result = await runWorkflowRunnerTickUnlocked(api, opts);
+    return { ...result, tickets };
+  });
 }

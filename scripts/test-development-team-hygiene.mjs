@@ -50,6 +50,11 @@ try {
     else assert.match(r.stderr, /\[FAIL\]/);
   };
   run(0);
+  for (const owner of ["dev", "dev-2", "devops"]) {
+    const queued = path.join(root, "work/backlog/0002-queued.md");
+    await fs.writeFile(queued, "Owner: " + owner + "\nStatus: backlog\n"); run(0);
+    await fs.unlink(queued);
+  }
   const ticket = path.join(root, "work/in-progress/0001-fixture.md");
   await fs.writeFile(ticket, "Owner: dev-2\nStatus: in-progress\n"); run(0);
   await fs.writeFile(ticket, "Owner: dev-2\nStatus: backlog\n"); run(1);
