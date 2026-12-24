@@ -33,6 +33,33 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
+// src/lib/fs-utils.ts
+async function fileExists(p) {
+  try {
+    await import_promises.default.stat(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function ensureDir(p) {
+  await import_promises.default.mkdir(p, { recursive: true });
+}
+async function writeFileSafely(p, content, mode) {
+  if (mode === "createOnly" && await fileExists(p)) return { wrote: false, reason: "exists" };
+  await ensureDir(import_node_path.default.dirname(p));
+  await import_promises.default.writeFile(p, content, "utf8");
+  return { wrote: true, reason: "ok" };
+}
+var import_node_path, import_promises;
+var init_fs_utils = __esm({
+  "src/lib/fs-utils.ts"() {
+    "use strict";
+    import_node_path = __toESM(require("node:path"));
+    import_promises = __toESM(require("node:fs/promises"));
+  }
+});
+
 // node_modules/json5/lib/unicode.js
 var require_unicode = __commonJS({
   "node_modules/json5/lib/unicode.js"(exports2, module2) {
@@ -1146,30 +1173,30 @@ var require_lib = __commonJS({
 });
 
 // src/lib/agents-shape.ts
-function isRecord(v) {
+function isRecord2(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function detectAgentsShape(cfgObj) {
   const agents = cfgObj?.agents;
-  if (isRecord(agents)) {
-    if (isRecord(agents.entries)) return "entries";
+  if (isRecord2(agents)) {
+    if (isRecord2(agents.entries)) return "entries";
     if (Array.isArray(agents.list)) return "list";
   }
   return "entries";
 }
 function readAgents(cfgObj) {
   const agents = cfgObj?.agents;
-  if (!isRecord(agents)) return [];
-  if (isRecord(agents.entries)) {
-    return Object.entries(agents.entries).filter(([id]) => id).map(([id, entry]) => ({ ...isRecord(entry) ? entry : {}, id }));
+  if (!isRecord2(agents)) return [];
+  if (isRecord2(agents.entries)) {
+    return Object.entries(agents.entries).filter(([id]) => id).map(([id, entry]) => ({ ...isRecord2(entry) ? entry : {}, id }));
   }
   if (Array.isArray(agents.list)) {
-    return agents.list.filter(isRecord).filter((a) => String(a.id ?? ""));
+    return agents.list.filter(isRecord2).filter((a) => String(a.id ?? ""));
   }
   return [];
 }
 function writeAgents(cfgObj, agents) {
-  if (!isRecord(cfgObj.agents)) cfgObj.agents = {};
+  if (!isRecord2(cfgObj.agents)) cfgObj.agents = {};
   const container = cfgObj.agents;
   const shape = detectAgentsShape(cfgObj);
   if (shape === "list") {
@@ -1189,9 +1216,9 @@ function writeAgents(cfgObj, agents) {
 }
 function readDefaultAgentId(cfgObj) {
   const defaults = cfgObj?.agents?.defaults;
-  if (isRecord(defaults)) {
+  if (isRecord2(defaults)) {
     const systemAgent = defaults.systemAgent;
-    if (isRecord(systemAgent) && typeof systemAgent.agentId === "string" && systemAgent.agentId) {
+    if (isRecord2(systemAgent) && typeof systemAgent.agentId === "string" && systemAgent.agentId) {
       return systemAgent.agentId;
     }
   }
@@ -1199,17 +1226,17 @@ function readDefaultAgentId(cfgObj) {
   return marked ? String(marked.id ?? "") || void 0 : void 0;
 }
 function writeDefaultAgentId(cfgObj, agentId) {
-  if (!isRecord(cfgObj.agents)) cfgObj.agents = {};
+  if (!isRecord2(cfgObj.agents)) cfgObj.agents = {};
   const container = cfgObj.agents;
   if (detectAgentsShape(cfgObj) === "list") {
     for (const agent of container.list ?? []) {
-      if (isRecord(agent)) agent.default = agent.id === agentId;
+      if (isRecord2(agent)) agent.default = agent.id === agentId;
     }
     return;
   }
-  if (!isRecord(container.defaults)) container.defaults = {};
+  if (!isRecord2(container.defaults)) container.defaults = {};
   const defaults = container.defaults;
-  const systemAgent = isRecord(defaults.systemAgent) ? defaults.systemAgent : {};
+  const systemAgent = isRecord2(defaults.systemAgent) ? defaults.systemAgent : {};
   defaults.systemAgent = { ...systemAgent, agentId };
 }
 var init_agents_shape = __esm({
@@ -1337,17 +1364,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path36) {
-      const ctrl = callVisitor(key, node, visitor, path36);
+    function visit_(key, node, visitor, path39) {
+      const ctrl = callVisitor(key, node, visitor, path39);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path36, ctrl);
-        return visit_(key, ctrl, visitor, path36);
+        replaceNode(key, path39, ctrl);
+        return visit_(key, ctrl, visitor, path39);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path36 = Object.freeze(path36.concat(node));
+          path39 = Object.freeze(path39.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = visit_(i, node.items[i], visitor, path36);
+            const ci = visit_(i, node.items[i], visitor, path39);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -1358,13 +1385,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path36 = Object.freeze(path36.concat(node));
-          const ck = visit_("key", node.key, visitor, path36);
+          path39 = Object.freeze(path39.concat(node));
+          const ck = visit_("key", node.key, visitor, path39);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path36);
+          const cv = visit_("value", node.value, visitor, path39);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -1385,17 +1412,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path36) {
-      const ctrl = await callVisitor(key, node, visitor, path36);
+    async function visitAsync_(key, node, visitor, path39) {
+      const ctrl = await callVisitor(key, node, visitor, path39);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path36, ctrl);
-        return visitAsync_(key, ctrl, visitor, path36);
+        replaceNode(key, path39, ctrl);
+        return visitAsync_(key, ctrl, visitor, path39);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path36 = Object.freeze(path36.concat(node));
+          path39 = Object.freeze(path39.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = await visitAsync_(i, node.items[i], visitor, path36);
+            const ci = await visitAsync_(i, node.items[i], visitor, path39);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -1406,13 +1433,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path36 = Object.freeze(path36.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path36);
+          path39 = Object.freeze(path39.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path39);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path36);
+          const cv = await visitAsync_("value", node.value, visitor, path39);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -1439,23 +1466,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path36) {
+    function callVisitor(key, node, visitor, path39) {
       if (typeof visitor === "function")
-        return visitor(key, node, path36);
+        return visitor(key, node, path39);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path36);
+        return visitor.Map?.(key, node, path39);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path36);
+        return visitor.Seq?.(key, node, path39);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path36);
+        return visitor.Pair?.(key, node, path39);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path36);
+        return visitor.Scalar?.(key, node, path39);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path36);
+        return visitor.Alias?.(key, node, path39);
       return void 0;
     }
-    function replaceNode(key, path36, node) {
-      const parent = path36[path36.length - 1];
+    function replaceNode(key, path39, node) {
+      const parent = path39[path39.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -2067,10 +2094,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path36, value) {
+    function collectionFromPath(schema, path39, value) {
       let v = value;
-      for (let i = path36.length - 1; i >= 0; --i) {
-        const k = path36[i];
+      for (let i = path39.length - 1; i >= 0; --i) {
+        const k = path39[i];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -2089,7 +2116,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path36) => path36 == null || typeof path36 === "object" && !!path36[Symbol.iterator]().next().done;
+    var isEmptyPath = (path39) => path39 == null || typeof path39 === "object" && !!path39[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -2119,11 +2146,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path36, value) {
-        if (isEmptyPath(path36))
+      addIn(path39, value) {
+        if (isEmptyPath(path39))
           this.add(value);
         else {
-          const [key, ...rest] = path36;
+          const [key, ...rest] = path39;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -2137,8 +2164,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path36) {
-        const [key, ...rest] = path36;
+      deleteIn(path39) {
+        const [key, ...rest] = path39;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -2152,8 +2179,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path36, keepScalar) {
-        const [key, ...rest] = path36;
+      getIn(path39, keepScalar) {
+        const [key, ...rest] = path39;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -2171,8 +2198,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path36) {
-        const [key, ...rest] = path36;
+      hasIn(path39) {
+        const [key, ...rest] = path39;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -2182,8 +2209,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path36, value) {
-        const [key, ...rest] = path36;
+      setIn(path39, value) {
+        const [key, ...rest] = path39;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -4338,7 +4365,7 @@ var require_timestamp = __commonJS({
       resolve: (str) => parseSexagesimal(str, false),
       stringify: stringifySexagesimal
     };
-    var timestamp = {
+    var timestamp2 = {
       identify: (value) => value instanceof Date,
       default: true,
       tag: "tag:yaml.org,2002:timestamp",
@@ -4347,7 +4374,7 @@ var require_timestamp = __commonJS({
       // assumed to be 00:00:00Z (start of day, UTC).
       test: RegExp("^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})(?:(?:t|T|[ \\t]+)([0-9]{1,2}):([0-9]{1,2}):([0-9]{1,2}(\\.[0-9]+)?)(?:[ \\t]*(Z|[-+][012]?[0-9](?::[0-9]{2})?))?)?$"),
       resolve(str) {
-        const match = str.match(timestamp.test);
+        const match = str.match(timestamp2.test);
         if (!match)
           throw new Error("!!timestamp expects a date, starting with yyyy-mm-dd");
         const [, year, month, day, hour, minute, second] = match.map(Number);
@@ -4366,7 +4393,7 @@ var require_timestamp = __commonJS({
     };
     exports2.floatTime = floatTime;
     exports2.intTime = intTime;
-    exports2.timestamp = timestamp;
+    exports2.timestamp = timestamp2;
   }
 });
 
@@ -4386,7 +4413,7 @@ var require_schema3 = __commonJS({
     var omap = require_omap();
     var pairs = require_pairs();
     var set = require_set();
-    var timestamp = require_timestamp();
+    var timestamp2 = require_timestamp();
     var schema = [
       map.map,
       seq.seq,
@@ -4406,9 +4433,9 @@ var require_schema3 = __commonJS({
       omap.omap,
       pairs.pairs,
       set.set,
-      timestamp.intTime,
-      timestamp.floatTime,
-      timestamp.timestamp
+      timestamp2.intTime,
+      timestamp2.floatTime,
+      timestamp2.timestamp
     ];
     exports2.schema = schema;
   }
@@ -4433,7 +4460,7 @@ var require_tags = __commonJS({
     var pairs = require_pairs();
     var schema$2 = require_schema3();
     var set = require_set();
-    var timestamp = require_timestamp();
+    var timestamp2 = require_timestamp();
     var schemas = /* @__PURE__ */ new Map([
       ["core", schema.schema],
       ["failsafe", [map.map, seq.seq, string.string]],
@@ -4447,11 +4474,11 @@ var require_tags = __commonJS({
       float: float.float,
       floatExp: float.floatExp,
       floatNaN: float.floatNaN,
-      floatTime: timestamp.floatTime,
+      floatTime: timestamp2.floatTime,
       int: int.int,
       intHex: int.intHex,
       intOct: int.intOct,
-      intTime: timestamp.intTime,
+      intTime: timestamp2.intTime,
       map: map.map,
       merge: merge.merge,
       null: _null.nullTag,
@@ -4459,7 +4486,7 @@ var require_tags = __commonJS({
       pairs: pairs.pairs,
       seq: seq.seq,
       set: set.set,
-      timestamp: timestamp.timestamp
+      timestamp: timestamp2.timestamp
     };
     var coreKnownTags = {
       "tag:yaml.org,2002:binary": binary.binary,
@@ -4467,7 +4494,7 @@ var require_tags = __commonJS({
       "tag:yaml.org,2002:omap": omap.omap,
       "tag:yaml.org,2002:pairs": pairs.pairs,
       "tag:yaml.org,2002:set": set.set,
-      "tag:yaml.org,2002:timestamp": timestamp.timestamp
+      "tag:yaml.org,2002:timestamp": timestamp2.timestamp
     };
     function getTags(customTags, schemaName, addMergeTag) {
       const schemaTags = schemas.get(schemaName);
@@ -4698,9 +4725,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path36, value) {
+      addIn(path39, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path36, value);
+          this.contents.addIn(path39, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -4775,14 +4802,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path36) {
-        if (Collection.isEmptyPath(path36)) {
+      deleteIn(path39) {
+        if (Collection.isEmptyPath(path39)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path36) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path39) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -4797,10 +4824,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path36, keepScalar) {
-        if (Collection.isEmptyPath(path36))
+      getIn(path39, keepScalar) {
+        if (Collection.isEmptyPath(path39))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path36, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path39, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -4811,10 +4838,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path36) {
-        if (Collection.isEmptyPath(path36))
+      hasIn(path39) {
+        if (Collection.isEmptyPath(path39))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path36) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path39) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -4831,13 +4858,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path36, value) {
-        if (Collection.isEmptyPath(path36)) {
+      setIn(path39, value) {
+        if (Collection.isEmptyPath(path39)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path36), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path39), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path36, value);
+          this.contents.setIn(path39, value);
         }
       }
       /**
@@ -6798,9 +6825,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path36) => {
+    visit.itemAtPath = (cst, path39) => {
       let item = cst;
-      for (const [field, index] of path36) {
+      for (const [field, index] of path39) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -6809,23 +6836,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path36) => {
-      const parent = visit.itemAtPath(cst, path36.slice(0, -1));
-      const field = path36[path36.length - 1][0];
+    visit.parentCollection = (cst, path39) => {
+      const parent = visit.itemAtPath(cst, path39.slice(0, -1));
+      const field = path39[path39.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path36, item, visitor) {
-      let ctrl = visitor(item, path36);
+    function _visit(path39, item, visitor) {
+      let ctrl = visitor(item, path39);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path36.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path39.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -6836,10 +6863,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path36);
+            ctrl = ctrl(item, path39);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path36) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path39) : ctrl;
     }
     exports2.visit = visit;
   }
@@ -8141,14 +8168,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs26 = this.flowScalar(this.type);
+              const fs30 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs26, sep: [] });
+                map.items.push({ start, key: fs30, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs26);
+                this.stack.push(fs30);
               } else {
-                Object.assign(it, { key: fs26, sep: [] });
+                Object.assign(it, { key: fs30, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -8276,13 +8303,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs26 = this.flowScalar(this.type);
+              const fs30 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs26, sep: [] });
+                fc.items.push({ start: [], key: fs30, sep: [] });
               else if (it.sep)
-                this.stack.push(fs26);
+                this.stack.push(fs30);
               else
-                Object.assign(it, { key: fs26, sep: [] });
+                Object.assign(it, { key: fs30, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -8657,33 +8684,6 @@ var init_recipe_frontmatter = __esm({
   }
 });
 
-// src/lib/fs-utils.ts
-async function fileExists(p) {
-  try {
-    await import_promises.default.stat(p);
-    return true;
-  } catch {
-    return false;
-  }
-}
-async function ensureDir(p) {
-  await import_promises.default.mkdir(p, { recursive: true });
-}
-async function writeFileSafely(p, content, mode) {
-  if (mode === "createOnly" && await fileExists(p)) return { wrote: false, reason: "exists" };
-  await ensureDir(import_node_path.default.dirname(p));
-  await import_promises.default.writeFile(p, content, "utf8");
-  return { wrote: true, reason: "ok" };
-}
-var import_node_path, import_promises;
-var init_fs_utils = __esm({
-  "src/lib/fs-utils.ts"() {
-    "use strict";
-    import_node_path = __toESM(require("node:path"));
-    import_promises = __toESM(require("node:fs/promises"));
-  }
-});
-
 // src/lib/recipes.ts
 var recipes_exports = {};
 __export(recipes_exports, {
@@ -8694,20 +8694,20 @@ __export(recipes_exports, {
 function workspacePath(api, ...parts) {
   const root = api.config.agents?.defaults?.workspace;
   if (!root) throw new Error("agents.defaults.workspace is not set in config");
-  return import_node_path2.default.join(root, ...parts);
+  return import_node_path7.default.join(root, ...parts);
 }
 async function listRecipeFiles(api, cfg) {
-  const pluginRoot = api.rootDir ?? import_node_path2.default.resolve(__dirname, "..", "..");
-  const builtinDir = import_node_path2.default.resolve(pluginRoot, "recipes", "default");
+  const pluginRoot = api.rootDir ?? import_node_path7.default.resolve(__dirname, "..", "..");
+  const builtinDir = import_node_path7.default.resolve(pluginRoot, "recipes", "default");
   const workspaceDir = workspacePath(api, cfg.workspaceRecipesDir);
   const out = [];
   if (await fileExists(builtinDir)) {
-    const files = await import_promises2.default.readdir(builtinDir);
-    for (const f of files) if (f.endsWith(".md")) out.push({ source: "builtin", path: import_node_path2.default.join(builtinDir, f) });
+    const files = await import_promises7.default.readdir(builtinDir);
+    for (const f of files) if (f.endsWith(".md")) out.push({ source: "builtin", path: import_node_path7.default.join(builtinDir, f) });
   }
   if (await fileExists(workspaceDir)) {
-    const files = await import_promises2.default.readdir(workspaceDir);
-    for (const f of files) if (f.endsWith(".md")) out.push({ source: "workspace", path: import_node_path2.default.join(workspaceDir, f) });
+    const files = await import_promises7.default.readdir(workspaceDir);
+    for (const f of files) if (f.endsWith(".md")) out.push({ source: "workspace", path: import_node_path7.default.join(workspaceDir, f) });
   }
   return out;
 }
@@ -8715,18 +8715,18 @@ async function loadRecipeById(api, recipeId) {
   const cfg = getRecipesConfig(api.config);
   const files = await listRecipeFiles(api, cfg);
   for (const f of files) {
-    const md = await import_promises2.default.readFile(f.path, "utf8");
+    const md = await import_promises7.default.readFile(f.path, "utf8");
     const { frontmatter } = parseFrontmatter(md);
     if (frontmatter.id === recipeId) return { file: f, md, ...parseFrontmatter(md) };
   }
   throw new Error("Recipe not found: " + recipeId);
 }
-var import_node_path2, import_promises2;
+var import_node_path7, import_promises7;
 var init_recipes = __esm({
   "src/lib/recipes.ts"() {
     "use strict";
-    import_node_path2 = __toESM(require("node:path"));
-    import_promises2 = __toESM(require("node:fs/promises"));
+    import_node_path7 = __toESM(require("node:path"));
+    import_promises7 = __toESM(require("node:fs/promises"));
     init_recipe_frontmatter();
     init_fs_utils();
     init_config();
@@ -8777,29 +8777,29 @@ __export(kitchen_manifest_exports, {
   scheduleManifestRegeneration: () => scheduleManifestRegeneration
 });
 function defaultManifestPath() {
-  return import_node_path10.default.join(OPENCLAW_DIR, MANIFEST_FILENAME);
+  return import_node_path14.default.join(OPENCLAW_DIR, MANIFEST_FILENAME);
 }
 async function countMdFiles(dir) {
   try {
-    const entries = await import_promises7.default.readdir(dir);
+    const entries = await import_promises12.default.readdir(dir);
     return entries.filter((e) => e.endsWith(".md")).length;
   } catch {
     return 0;
   }
 }
 async function countActiveRuns(teamDir) {
-  const runsDir = import_node_path10.default.join(teamDir, "shared-context", "workflow-runs");
+  const runsDir = import_node_path14.default.join(teamDir, "shared-context", "workflow-runs");
   let runDirs;
   try {
-    runDirs = await import_promises7.default.readdir(runsDir);
+    runDirs = await import_promises12.default.readdir(runsDir);
   } catch {
     return 0;
   }
   let count = 0;
   for (const d of runDirs) {
-    const runJson = import_node_path10.default.join(runsDir, d, "run.json");
+    const runJson = import_node_path14.default.join(runsDir, d, "run.json");
     try {
-      const raw = await import_promises7.default.readFile(runJson, "utf8");
+      const raw = await import_promises12.default.readFile(runJson, "utf8");
       const run = JSON.parse(raw);
       const s = run.status ?? "";
       if (s === "running" || s === "waiting_workers" || s === "waiting_for_approval") {
@@ -8811,18 +8811,18 @@ async function countActiveRuns(teamDir) {
   return count;
 }
 async function listRoles(teamDir) {
-  const rolesDir = import_node_path10.default.join(teamDir, "roles");
+  const rolesDir = import_node_path14.default.join(teamDir, "roles");
   try {
-    const entries = await import_promises7.default.readdir(rolesDir, { withFileTypes: true });
+    const entries = await import_promises12.default.readdir(rolesDir, { withFileTypes: true });
     return entries.filter((e) => e.isDirectory()).map((e) => e.name).sort();
   } catch {
     return [];
   }
 }
 async function readTeamDisplayName(teamDir) {
-  const teamJsonPath = import_node_path10.default.join(teamDir, "shared-context", "workflows", "team.json");
+  const teamJsonPath = import_node_path14.default.join(teamDir, "shared-context", "workflows", "team.json");
   try {
-    const raw = await import_promises7.default.readFile(teamJsonPath, "utf8");
+    const raw = await import_promises12.default.readFile(teamJsonPath, "utf8");
     const parsed = JSON.parse(raw);
     return parsed.recipeName?.trim() || null;
   } catch {
@@ -8851,7 +8851,7 @@ async function generateKitchenManifest(opts) {
   const outputPath = opts.outputPath ?? defaultManifestPath();
   let dirEntries;
   try {
-    dirEntries = await import_promises7.default.readdir(OPENCLAW_DIR);
+    dirEntries = await import_promises12.default.readdir(OPENCLAW_DIR);
   } catch {
     dirEntries = [];
   }
@@ -8860,13 +8860,13 @@ async function generateKitchenManifest(opts) {
   for (const dirName of teamDirNames) {
     const teamId = dirName.slice("workspace-".length);
     if (!teamId) continue;
-    const teamDir = import_node_path10.default.join(OPENCLAW_DIR, dirName);
-    const workDir = import_node_path10.default.join(teamDir, "work");
-    const [backlog, inProgress, testing, done, activeRunCount, roles, displayName] = await Promise.all([
-      countMdFiles(import_node_path10.default.join(workDir, "backlog")),
-      countMdFiles(import_node_path10.default.join(workDir, "in-progress")),
-      countMdFiles(import_node_path10.default.join(workDir, "testing")),
-      countMdFiles(import_node_path10.default.join(workDir, "done")),
+    const teamDir = import_node_path14.default.join(OPENCLAW_DIR, dirName);
+    const workDir = import_node_path14.default.join(teamDir, "work");
+    const [backlog, inProgress, testing, done, activeRunCount, roles2, displayName] = await Promise.all([
+      countMdFiles(import_node_path14.default.join(workDir, "backlog")),
+      countMdFiles(import_node_path14.default.join(workDir, "in-progress")),
+      countMdFiles(import_node_path14.default.join(workDir, "testing")),
+      countMdFiles(import_node_path14.default.join(workDir, "done")),
       countActiveRuns(teamDir),
       listRoles(teamDir),
       readTeamDisplayName(teamDir)
@@ -8874,7 +8874,7 @@ async function generateKitchenManifest(opts) {
     teams[teamId] = {
       teamId,
       displayName,
-      roles,
+      roles: roles2,
       ticketCounts: {
         backlog,
         "in-progress": inProgress,
@@ -8900,7 +8900,7 @@ async function generateKitchenManifest(opts) {
     const cfg = getRecipesConfig2(api.config);
     const files = await listRecipeFiles2(api, cfg);
     for (const f of files) {
-      const md = await import_promises7.default.readFile(f.path, "utf8");
+      const md = await import_promises12.default.readFile(f.path, "utf8");
       const { frontmatter } = parseFrontmatter2(md);
       if (frontmatter.id && frontmatter.name) {
         recipes.push({
@@ -8921,9 +8921,9 @@ async function generateKitchenManifest(opts) {
     recipes
   };
   const tmpPath = outputPath + ".tmp";
-  await import_promises7.default.mkdir(import_node_path10.default.dirname(outputPath), { recursive: true });
-  await import_promises7.default.writeFile(tmpPath, JSON.stringify(manifest, null, 2), "utf8");
-  await import_promises7.default.rename(tmpPath, outputPath);
+  await import_promises12.default.mkdir(import_node_path14.default.dirname(outputPath), { recursive: true });
+  await import_promises12.default.writeFile(tmpPath, JSON.stringify(manifest, null, 2), "utf8");
+  await import_promises12.default.rename(tmpPath, outputPath);
   return manifest;
 }
 function scheduleManifestRegeneration(api) {
@@ -8935,15 +8935,15 @@ function scheduleManifestRegeneration(api) {
     });
   }, DEBOUNCE_MS);
 }
-var import_promises7, import_node_os2, import_node_path10, OPENCLAW_DIR, MANIFEST_FILENAME, debounceTimer, DEBOUNCE_MS;
+var import_promises12, import_node_os2, import_node_path14, OPENCLAW_DIR, MANIFEST_FILENAME, debounceTimer, DEBOUNCE_MS;
 var init_kitchen_manifest = __esm({
   "src/lib/kitchen-manifest.ts"() {
     "use strict";
-    import_promises7 = __toESM(require("node:fs/promises"));
+    import_promises12 = __toESM(require("node:fs/promises"));
     import_node_os2 = __toESM(require("node:os"));
-    import_node_path10 = __toESM(require("node:path"));
+    import_node_path14 = __toESM(require("node:path"));
     init_agents_shape();
-    OPENCLAW_DIR = import_node_path10.default.join(import_node_os2.default.homedir(), ".openclaw");
+    OPENCLAW_DIR = import_node_path14.default.join(import_node_os2.default.homedir(), ".openclaw");
     MANIFEST_FILENAME = "kitchen-manifest.json";
     debounceTimer = null;
     DEBOUNCE_MS = 500;
@@ -8957,8 +8957,1019 @@ __export(index_exports, {
   default: () => index_default
 });
 module.exports = __toCommonJS(index_exports);
-var import_node_path29 = __toESM(require("node:path"));
-var import_promises23 = __toESM(require("node:fs/promises"));
+
+// src/lib/workspace.ts
+var import_node_os = __toESM(require("node:os"));
+var import_node_path3 = __toESM(require("node:path"));
+init_fs_utils();
+
+// src/lib/lanes.ts
+var import_promises2 = __toESM(require("node:fs/promises"));
+var import_node_path2 = __toESM(require("node:path"));
+init_fs_utils();
+var RecipesCliError = class extends Error {
+  code;
+  command;
+  missingPath;
+  suggestedFix;
+  constructor(opts) {
+    super(opts.message);
+    this.name = "RecipesCliError";
+    this.code = opts.code;
+    this.command = opts.command;
+    this.missingPath = opts.missingPath;
+    this.suggestedFix = opts.suggestedFix;
+  }
+};
+function ticketStageDir(teamDir, stage) {
+  return stage === "assignments" ? import_node_path2.default.join(teamDir, "work", "assignments") : import_node_path2.default.join(teamDir, "work", stage);
+}
+async function ensureLaneDir(opts) {
+  const laneDir2 = import_node_path2.default.join(opts.teamDir, "work", opts.lane);
+  const existed = await fileExists(laneDir2);
+  if (!existed) {
+    try {
+      await import_promises2.default.mkdir(laneDir2, { recursive: true });
+    } catch (e) {
+      throw new RecipesCliError({
+        code: "LANE_DIR_CREATE_FAILED",
+        command: opts.command,
+        missingPath: laneDir2,
+        suggestedFix: `mkdir -p ${import_node_path2.default.join("work", opts.lane)}`,
+        message: `Failed to create required lane directory: ${laneDir2}` + (opts.command ? ` (command: ${opts.command})` : "") + (e instanceof Error ? `
+Underlying error: ${e.message}` : "")
+      });
+    }
+    if (!opts.quiet) {
+      const rel = import_node_path2.default.join("work", opts.lane);
+      console.error(`[recipes] migration: created ${rel}/ (older workspace missing this lane)`);
+    }
+  }
+  return { path: laneDir2, created: !existed };
+}
+
+// src/lib/workspace.ts
+function resolveWorkspaceRoot(api) {
+  const root = api.config.agents?.defaults?.workspace;
+  if (root) return root;
+  const envRoot = process.env.OPENCLAW_WORKSPACE;
+  if (envRoot) return envRoot;
+  return import_node_path3.default.join(import_node_os.default.homedir(), ".openclaw", "workspace");
+}
+function resolveCanonicalWorkspaceRoot(api) {
+  const candidate = api.config.agents?.defaults?.workspace;
+  if (candidate) {
+    const abs = import_node_path3.default.resolve(candidate);
+    const parts = abs.split(import_node_path3.default.sep).filter(Boolean);
+    const idx = [...parts].reverse().findIndex((p) => p.startsWith("workspace-"));
+    if (idx >= 0) {
+      const segIdx = parts.length - 1 - idx;
+      const teamDir = import_node_path3.default.isAbsolute(abs) ? import_node_path3.default.sep + import_node_path3.default.join(...parts.slice(0, segIdx + 1)) : import_node_path3.default.join(...parts.slice(0, segIdx + 1));
+      return import_node_path3.default.resolve(teamDir, "..", "workspace");
+    }
+  }
+  return resolveWorkspaceRoot(api);
+}
+function tryResolveTeamDirFromAnyDir(dir, teamId) {
+  const seg = `workspace-${teamId}`;
+  const abs = import_node_path3.default.resolve(dir);
+  const parts = abs.split(import_node_path3.default.sep).filter(Boolean);
+  const idx = parts.lastIndexOf(seg);
+  if (idx >= 0) {
+    const prefix = parts.slice(0, idx + 1);
+    return import_node_path3.default.isAbsolute(abs) ? import_node_path3.default.sep + import_node_path3.default.join(...prefix) : import_node_path3.default.join(...prefix);
+  }
+  return void 0;
+}
+function resolveTeamDir(api, teamId) {
+  const envTeamDir = process.env.OPENCLAW_TEAM_DIR;
+  if (envTeamDir) return import_node_path3.default.resolve(envTeamDir);
+  const agentWorkspace = api.config.agents?.defaults?.workspace;
+  if (agentWorkspace) {
+    const resolved = tryResolveTeamDirFromAnyDir(agentWorkspace, teamId);
+    if (resolved) return resolved;
+  }
+  const cwdResolved = tryResolveTeamDirFromAnyDir(process.cwd(), teamId);
+  if (cwdResolved) return cwdResolved;
+  const workspaceRoot = resolveWorkspaceRoot(api);
+  return import_node_path3.default.resolve(workspaceRoot, "..", "workspace-" + teamId);
+}
+async function ensureTicketStageDirs(teamDir) {
+  await Promise.all([
+    ensureDir(import_node_path3.default.join(teamDir, "work")),
+    ensureDir(ticketStageDir(teamDir, "backlog")),
+    ensureDir(ticketStageDir(teamDir, "in-progress")),
+    ensureDir(ticketStageDir(teamDir, "testing")),
+    ensureDir(ticketStageDir(teamDir, "done")),
+    ensureDir(ticketStageDir(teamDir, "assignments"))
+  ]);
+}
+async function resolveTeamContext(api, teamId) {
+  const teamDir = resolveTeamDir(api, teamId);
+  const workspaceRoot = import_node_path3.default.resolve(teamDir, "..", "workspace");
+  await ensureTicketStageDirs(teamDir);
+  return { workspaceRoot, teamDir };
+}
+
+// src/lib/ticket-text.ts
+function validateTicketText(text) {
+  if (/[\v\f\x1c-\x1e\x85\u2028\u2029]|\r(?!\n)/u.test(text)) {
+    throw new Error("Ambiguous ticket line boundary; only LF or CRLF is supported");
+  }
+  return text;
+}
+function ticketTextLines(text, keepEnds = false) {
+  const parts = validateTicketText(text).split("\n");
+  const lines = parts.slice(0, -1).map((part) => part + "\n");
+  if (parts.at(-1)) lines.push(parts.at(-1));
+  return keepEnds ? lines : lines.map((line) => line.replace(/\r?\n$/, ""));
+}
+function ticketField(text, name) {
+  const matches2 = ticketTextLines(text).filter((line) => line.startsWith(name + ":"));
+  if (matches2.length > 1) throw new Error("Duplicate ticket field: " + name);
+  return matches2[0]?.slice(name.length + 1).trim() ?? "";
+}
+var TICKET_TEXT_PYTHON = String.raw`
+def validate_ticket_text(text):
+    if re.search(r"[\v\f\x1c-\x1e\x85\u2028\u2029]|\r(?!\n)", text):
+        raise ValueError("Ambiguous ticket line boundary; only LF or CRLF is supported")
+    return text
+
+def ticket_lines(text, keepends=False):
+    parts = validate_ticket_text(text).split("\n")
+    lines = [part + "\n" for part in parts[:-1]]
+    if parts[-1]: lines.append(parts[-1])
+    return lines if keepends else [line.removesuffix("\n").removesuffix("\r") for line in lines]
+`;
+
+// src/lib/ticket-service.ts
+var TICKET_SERVICE_CONTRACT = "ticket-mutation-v1";
+var TICKET_SERVICE_PYTHON = String.raw`import sys, os, re, json, hashlib, fcntl, tempfile, runpy
+from pathlib import Path
+from datetime import datetime, timezone
+${TICKET_TEXT_PYTHON}
+sys.dont_write_bytecode = True
+root = Path(sys.argv[1]).resolve(strict=True)
+team_id, contract = sys.argv[2:4]
+req = json.loads(sys.argv[4])
+CONTRACT = "ticket-mutation-v1"
+if contract != CONTRACT or not isinstance(req, dict):
+    raise ValueError("Unsupported ticket service contract/request")
+op = req.get("operation")
+if op not in {"capabilities", "read", "assign", "move", "comment", "replace", "create", "intake"}:
+    raise ValueError("Unsupported ticket operation")
+for key in ("content", "comment", "requestText"):
+    if isinstance(req.get(key), str): validate_ticket_text(req[key])
+
+def safe_path(relative, exists=False):
+    if not isinstance(relative, str) or not re.fullmatch(r"work/(backlog|in-progress|testing|done)/[0-9]{4,}-[a-zA-Z0-9][a-zA-Z0-9._-]*[.]md", relative):
+        raise ValueError("Canonical ticket path required")
+    p = root / relative
+    if any(marker in p.name for marker in (".orig", ".bak")): raise ValueError("Canonical ticket artifact required")
+    for part in [root / "work", p.parent, p]:
+        if part.is_symlink(): raise ValueError("Ticket symlink rejected")
+    if p.parent.exists() and p.parent.resolve().parent != root / "work":
+        raise ValueError("Ticket path escapes root")
+    if exists and not p.is_file(): raise ValueError("Canonical ticket not found")
+    return p
+
+def revision(text): return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+def fields(text):
+    out = {}
+    for line in ticket_lines(text):
+        m = re.match(r"^([A-Za-z][A-Za-z -]*):[ \t]*(.*)$", line)
+        if m:
+            key, value = m.groups()
+            if key in out: raise ValueError("Duplicate ticket field: " + key)
+            out[key] = value.strip()
+    return out
+
+# Actual pipeline selectors and identity, including historical spellings. The
+# generic body editor is not an evidence authoring/approval interface.
+PROTECTED = {"owner", "status", "implementation owner", "actionability", "completed",
+             "delivery type", "delivery class", "delivery classification", "closeout class",
+             "closeout", "repository", "parent", "parent delivery ticket", "parent delivery tickets",
+             "child delivery tickets", "pr", "commit sha(s)", "commit(s)", "base branch",
+             "dispatch", "dispatch revision", "dispatch scope", "dispatch gate", "dispatch dependencies", "dispatch approval"}
+
+def protected(text):
+    out = []
+    # Recognize variants conservatively, but compare original syntax and line
+    # endings, not normalized values: consumers do not share a tolerant grammar.
+    for line in ticket_lines(text, keepends=True):
+        m = re.match(r"^\s*-?\s*([^:\r\n]+):[ \t]*(.*)$", line)
+        if m:
+            key = m[1].strip().casefold()
+            if key in PROTECTED or key.startswith("dispatch ") or key.startswith("closeout "):
+                out.append((key, line))
+    return out
+
+def evidence_lines(text, include_history=True):
+    # A replace may edit requirements but must preserve the entire dated comment
+    # history and explicit review/approval/outcome evidence verbatim. New evidence
+    # uses the additive comment path; old approval records cannot be rewritten.
+    found = []
+    in_comments = False
+    in_dated_block = False
+    for line in ticket_lines(text):
+        in_dated_block = bool(re.match(r"^[ -]+(?:\*\*)?[0-9]{4}-[0-9]{2}-[0-9]{2}\b", line)) or (in_dated_block and line.startswith((" ", "\t")))
+        if re.match(r"^##[ \t]+Comments[ \t]*$", line, re.I): in_comments = True
+        elif re.match(r"^##[ \t]+", line): in_comments = False
+        if in_dated_block or (include_history and in_comments) or re.search(r"\b(?:QA|Lead Review):[ \t]*(?:PASS|FAIL|BLOCKED)\b|\b(?:Closeout|Human) Approval\b|(?:merge|completion) email|moved ticket to Done|\b(?:[0-9a-f]{40}|[0-9a-f]{64})\b", line, re.I):
+            found.append(line)
+    return found
+
+def unique(p, create=False):
+    number = p.name.split("-",1)[0]
+    matches = []
+    for lane in ["backlog","in-progress","testing","done"]:
+        d = root / "work" / lane
+        if d.is_symlink(): raise ValueError("Lane symlink rejected")
+        for candidate in d.glob(number + "-*.md"):
+            if candidate.is_symlink(): raise ValueError("Ticket symlink rejected")
+            matches.append(candidate)
+    if (create and matches) or (not create and matches != [p]):
+        raise ValueError("Duplicate or missing canonical ticket number")
+
+def receipt(p, text):
+    return {"ok":True,"contract":CONTRACT,"operation":op,"teamId":team_id,"path":str(p.relative_to(root)),"revision":revision(text),"content":text}
+
+def atomic_write(p, text, create=False):
+    validate_ticket_text(text)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=".ticket-service-", dir=p.parent)
+    try:
+        with os.fdopen(fd,"w",encoding="utf-8") as f:
+            f.write(text); f.flush(); os.fsync(f.fileno())
+        if not create: os.chmod(name,p.stat().st_mode)
+        os.replace(name,p)
+    finally:
+        if os.path.exists(name): os.unlink(name)
+
+helper = root / "scripts" / "ticket-transition.py"
+if helper.is_symlink() or not helper.is_file() or "ticket-transition-v1" not in helper.read_text(encoding="utf-8"):
+    raise ValueError("Required guarded transition helper capability unavailable; no direct mutation fallback")
+if (root / "scripts").is_symlink(): raise ValueError("Helper directory symlink rejected")
+sys.path.insert(0, str(helper.parent))
+module = runpy.run_path(str(helper))
+transition = module.get("transition_locked")
+reconcile = module.get("reconcile_locked")
+if not callable(transition) or not callable(reconcile): raise ValueError("Shared transition/recovery capability unavailable")
+if op == "capabilities":
+    print(json.dumps({"ok":True,"contract":CONTRACT,"operation":op,"teamId":team_id,"operations":["read","assign","move","comment","replace","create"],"assignmentPreservesLane":True,"optimisticRevision":True,"guardedDone":True}))
+    sys.exit(0)
+shared = root / "shared-context"
+if shared.is_symlink(): raise ValueError("Shared-context symlink rejected")
+shared.mkdir(parents=True, exist_ok=True)
+fd = os.open(shared / ".ticket-board.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+with os.fdopen(fd,"a+") as lock:
+    fcntl.flock(lock.fileno(),fcntl.LOCK_EX)
+    reconcile(root)
+    if op == "intake":
+        request = req.get("requestText")
+        owner = req.get("owner", "dev")
+        if not isinstance(request,str) or not request.strip() or owner not in {"lead","dev","dev-2","devops"}:
+            raise ValueError("Intake requires nonempty request and a queued implementation/Lead owner")
+        number_set = set()
+        for lane in ["backlog","in-progress","testing","done"]:
+            d = root / "work" / lane
+            if d.is_symlink(): raise ValueError("Lane symlink rejected")
+            for item in d.glob("*.md"):
+                match = re.fullmatch(r"([0-9]{4,})-[A-Za-z0-9][A-Za-z0-9._-]*[.]md",item.name)
+                if not match: continue
+                safe_path(str(item.relative_to(root)),exists=True)
+                num = int(match[1])
+                if num in number_set: raise ValueError("Duplicate canonical ticket number")
+                number_set.add(num)
+        number = str(max(number_set,default=0)+1).zfill(4)
+        title = ticket_lines(request.strip())[0][:80]
+        slug = re.sub(r"[^a-z0-9]+","-",title.lower()).strip("-")[:60] or "request"
+        p = safe_path("work/backlog/" + number + "-" + slug + ".md")
+        unique(p,create=True)
+        inbox_dir = root / "inbox"
+        if inbox_dir.is_symlink(): raise ValueError("Inbox symlink rejected")
+        inbox = inbox_dir / (number + "-" + slug + ".md")
+        if inbox.exists() or inbox.is_symlink(): raise ValueError("Intake inbox collision; reconcile previous attempt")
+        received = datetime.now(timezone.utc).isoformat()
+        quoted = "\n".join("> " + line for line in ticket_lines(request.strip()))
+        text = ("# " + number + "-" + slug + "\n\nCreated: " + received + "\nOwner: " + owner +
+                "\nStatus: backlog\nInbox: " + str(inbox.relative_to(root)) +
+                "\n\n## Context\n" + quoted + "\n\n## Requirements\n- (fill in)\n\n## Acceptance criteria\n- (fill in)\n\n## Tasks\n- [ ] (fill in)\n")
+        inbox_text = "# Inbox — " + team_id + "\nReceived: " + received + "\n\n## Request\n" + quoted + "\n\nTicket: " + str(p.relative_to(root)) + "\n"
+        paths = [str(inbox),str(p)]
+        if req.get("dryRun") is True:
+            print(json.dumps({"ok":True,"contract":CONTRACT,"operation":op,"teamId":team_id,"plan":{"teamId":team_id,"request":request,"files":[{"path":paths[0],"kind":"inbox","summary":title},{"path":paths[1],"kind":"backlog-ticket","summary":title}]}}))
+        else:
+            atomic_write(inbox,inbox_text,create=True)
+            atomic_write(p,text,create=True)
+            payload = receipt(p,text); payload["wrote"] = paths; payload["nudgeQueued"] = False
+            print(json.dumps(payload))
+        sys.exit(0)
+    p = safe_path(req.get("path"), exists=op != "create")
+    unique(p,create=op == "create")
+    old = validate_ticket_text(p.read_bytes().decode("utf-8")) if op != "create" else None
+    if op not in {"read","create"} and req.get("expectedRevision") != revision(old): raise ValueError("CONFLICT: ticket revision changed")
+    if op in {"assign","move"}:
+        if not re.fullmatch(r"[a-f0-9]{64}", str(req.get("expectedRevision",""))): raise ValueError("Expected revision required")
+        if op == "move" and req.get("to") not in {"backlog","in-progress","testing"}: raise ValueError("Done transitions are synchronizer-owned")
+        if op == "assign" and not isinstance(req.get("owner"),str): raise ValueError("Assignment owner required")
+        result = transition(root, ticket=str(p), operation=op, to_lane=req.get("to") if op == "move" else None,
+                            owner=req.get("owner"), actionability=req.get("actionability"), expected_revision=req["expectedRevision"])
+        if result.get("contract") != "ticket-transition-v1": raise ValueError("Invalid transition receipt")
+        p = safe_path(str(Path(result["to"]).relative_to(root)), exists=True)
+        print(json.dumps(receipt(p,result["content"])))
+        sys.exit(0)
+    if op == "read": text = old
+    elif op == "create":
+        if "expectedRevision" not in req or req["expectedRevision"] is not None or p.exists(): raise ValueError("CONFLICT: create requires absent ticket")
+        text = req.get("content")
+        if not isinstance(text,str) or not text.strip(): raise ValueError("Content required")
+        f = fields(text)
+        if p.parent.name != "backlog" or f.get("Status") != "backlog" or f.get("Owner","") not in {"","lead","dev","dev-2","devops"}: raise ValueError("Create only an unactivated backlog ticket")
+        if "Owner" not in f: text = "Owner: \n" + text
+        if any(k not in {"status","owner"} or not re.fullmatch(r"(?:Status|Owner):[^\r\n]*(?:\r?\n)?", line) for k,line in protected(text)) or evidence_lines(text, False): raise ValueError("Create cannot forge lifecycle/admission evidence")
+    elif op == "comment":
+        c = req.get("comment")
+        if not isinstance(c,str) or not c.strip(): raise ValueError("Comment required")
+        # Quote every line so text cannot inject lifecycle frontmatter.
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        text = old.rstrip() + ("\n\n## Comments\n" if "## Comments" not in old else "\n") + "- " + stamp + " — " + ticket_lines(c)[0] + "\n" + "".join("  > " + l + "\n" for l in ticket_lines(c)[1:])
+    else:
+        text = req.get("content")
+        if not isinstance(text,str) or not text.strip(): raise ValueError("Content required")
+        if protected(text) != protected(old) or evidence_lines(text) != evidence_lines(old): raise ValueError("Lifecycle/admission fields require explicit transition authority")
+        if p.parent.name == "done": raise ValueError("Done ticket replacement is synchronizer-owned")
+    if op != "read": atomic_write(p,text,create=op == "create")
+    print(json.dumps(receipt(p,text)))
+`;
+async function handleTicketService(api, opts) {
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(opts.teamId)) throw new Error("Invalid team id");
+  if (opts.contract !== TICKET_SERVICE_CONTRACT) throw new Error("Unsupported ticket service contract");
+  if (Buffer.byteLength(opts.requestJson, "utf8") > 65536) throw new Error("Ticket service request exceeds 64 KiB");
+  JSON.parse(opts.requestJson);
+  const root = opts.teamId === "main" ? resolveWorkspaceRoot(api) : resolveTeamDir(api, opts.teamId);
+  const runtime = api.runtime?.system;
+  if (!runtime?.runCommandWithTimeout) throw new Error("Ticket service command runtime unavailable");
+  const result = await runtime.runCommandWithTimeout(["python3", "-c", TICKET_SERVICE_PYTHON, root, opts.teamId, opts.contract, opts.requestJson], { cwd: root, timeoutMs: 3e4 });
+  if (result.code !== 0) throw new Error((result.stderr || result.stdout || "Ticket service failed").trim());
+  const payload = JSON.parse(result.stdout);
+  if (payload.ok !== true || payload.contract !== opts.contract) throw new Error("Invalid ticket service receipt");
+  return payload;
+}
+
+// src/lib/workflows/ticket-dispatch.ts
+var import_promises6 = __toESM(require("node:fs/promises"));
+var import_node_path6 = __toESM(require("node:path"));
+var import_node_crypto2 = __toESM(require("node:crypto"));
+
+// src/lib/workflows/workflow-queue.ts
+var import_promises3 = __toESM(require("node:fs/promises"));
+var import_node_path4 = __toESM(require("node:path"));
+var import_node_crypto = __toESM(require("node:crypto"));
+async function ensureDir2(p) {
+  await import_promises3.default.mkdir(p, { recursive: true });
+}
+async function fileExists2(p) {
+  try {
+    await import_promises3.default.stat(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function queueDir(teamDir) {
+  return import_node_path4.default.join(teamDir, "shared-context", "workflow-queues");
+}
+function claimsDir(teamDir) {
+  return import_node_path4.default.join(queueDir(teamDir), "claims");
+}
+function claimPathFor(teamDir, agentId, taskId) {
+  return import_node_path4.default.join(claimsDir(teamDir), `${agentId}.${taskId}.json`);
+}
+async function loadClaim(teamDir, agentId, taskId) {
+  const p = claimPathFor(teamDir, agentId, taskId);
+  try {
+    const raw = await import_promises3.default.readFile(p, "utf8");
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+function isExpiredClaim(claim, fallbackLeaseSeconds) {
+  if (!claim) return false;
+  const effectiveLease = typeof claim.leaseSeconds === "number" ? claim.leaseSeconds : fallbackLeaseSeconds;
+  const claimedAtMs = claim.claimedAt ? Date.parse(String(claim.claimedAt)) : NaN;
+  return typeof effectiveLease === "number" && Number.isFinite(claimedAtMs) && Date.now() - claimedAtMs > effectiveLease * 1e3;
+}
+async function releaseTaskClaim(teamDir, agentId, taskId) {
+  try {
+    await import_promises3.default.unlink(claimPathFor(teamDir, agentId, taskId));
+  } catch {
+  }
+}
+function queuePathFor(teamDir, agentId) {
+  return import_node_path4.default.join(queueDir(teamDir), `${agentId}.jsonl`);
+}
+function statePathFor(teamDir, agentId) {
+  return import_node_path4.default.join(queueDir(teamDir), `${agentId}.state.json`);
+}
+async function enqueueTask(teamDir, agentId, task2) {
+  await ensureDir2(queueDir(teamDir));
+  const entry = {
+    id: import_node_crypto.default.randomBytes(8).toString("hex"),
+    ts: (/* @__PURE__ */ new Date()).toISOString(),
+    ...task2
+  };
+  const p = queuePathFor(teamDir, agentId);
+  const st = await loadState(teamDir, agentId);
+  let fileSize = 0;
+  try {
+    fileSize = (await import_promises3.default.stat(p)).size;
+  } catch {
+  }
+  if (st.offsetBytes > 0 && st.offsetBytes >= fileSize) {
+    await writeState(teamDir, agentId, { offsetBytes: 0, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+  }
+  await import_promises3.default.appendFile(p, JSON.stringify(entry) + "\n", "utf8");
+  return { ok: true, path: p, task: entry };
+}
+async function hasPendingTaskFor(teamDir, agentId, match) {
+  const qPath = queuePathFor(teamDir, agentId);
+  if (!await fileExists2(qPath)) return false;
+  const st = await loadState(teamDir, agentId);
+  let raw;
+  try {
+    raw = await import_promises3.default.readFile(qPath, "utf8");
+  } catch {
+    return false;
+  }
+  const tail = raw.slice(st.offsetBytes);
+  for (const line of tail.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      const t = JSON.parse(line);
+      if (t && t.runId === match.runId && t.nodeId === match.nodeId) return true;
+    } catch {
+      continue;
+    }
+  }
+  return false;
+}
+async function loadState(teamDir, agentId) {
+  const p = statePathFor(teamDir, agentId);
+  if (!await fileExists2(p)) return { offsetBytes: 0, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+  try {
+    const raw = await import_promises3.default.readFile(p, "utf8");
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.offsetBytes !== "number") throw new Error("invalid");
+    return parsed;
+  } catch {
+    return { offsetBytes: 0, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+  }
+}
+async function writeState(teamDir, agentId, st) {
+  await ensureDir2(queueDir(teamDir));
+  const p = statePathFor(teamDir, agentId);
+  await import_promises3.default.writeFile(p, JSON.stringify(st, null, 2), "utf8");
+}
+async function dequeueNextTask(teamDir, agentId, opts) {
+  const qPath = queuePathFor(teamDir, agentId);
+  if (!await fileExists2(qPath)) {
+    return { ok: true, task: null, message: "Queue file not present." };
+  }
+  let st = await loadState(teamDir, agentId);
+  const workerId = String(opts?.workerId ?? `worker:${process.pid}`);
+  const leaseSeconds = typeof opts?.leaseSeconds === "number" ? opts.leaseSeconds : void 0;
+  async function tryClaimTask(t, startOffsetBytes, endOffsetBytes, advanceState) {
+    await ensureDir2(claimsDir(teamDir));
+    const claimPath = claimPathFor(teamDir, agentId, t.id);
+    async function writeClaim(overwrite) {
+      const claim = {
+        taskId: t.id,
+        agentId,
+        workerId,
+        claimedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        leaseSeconds
+      };
+      await import_promises3.default.writeFile(claimPath, JSON.stringify(claim, null, 2), { encoding: "utf8", flag: overwrite ? "w" : "wx" });
+    }
+    try {
+      await writeClaim(false);
+    } catch {
+      const existing = await loadClaim(teamDir, agentId, t.id);
+      if (String(existing?.workerId ?? "") !== workerId) {
+        if (!isExpiredClaim(existing, leaseSeconds)) {
+          if (advanceState) {
+            await writeState(teamDir, agentId, { offsetBytes: endOffsetBytes, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+          }
+          return null;
+        }
+        await writeClaim(true);
+      }
+    }
+    if (advanceState) {
+      await writeState(teamDir, agentId, { offsetBytes: endOffsetBytes, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+    }
+    return {
+      ok: true,
+      task: { task: t, startOffsetBytes, endOffsetBytes }
+    };
+  }
+  const fh = await import_promises3.default.open(qPath, "r");
+  try {
+    const stat2 = await fh.stat();
+    if (st.offsetBytes > stat2.size) {
+      st = { offsetBytes: 0, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      await writeState(teamDir, agentId, st);
+    }
+    if (st.offsetBytes < stat2.size) {
+      const toRead = Math.min(stat2.size - st.offsetBytes, 256 * 1024);
+      const buf = Buffer.alloc(toRead);
+      const { bytesRead } = await fh.read(buf, 0, toRead, st.offsetBytes);
+      const chunk = buf.subarray(0, bytesRead).toString("utf8");
+      const lines = chunk.split("\n");
+      const fullLines = lines.slice(0, -1);
+      let cursor2 = st.offsetBytes;
+      for (const line of fullLines) {
+        const lineBytes = Buffer.byteLength(line + "\n");
+        const startOffsetBytes = cursor2;
+        const endOffsetBytes = cursor2 + lineBytes;
+        cursor2 = endOffsetBytes;
+        if (!line.trim()) {
+          await writeState(teamDir, agentId, { offsetBytes: cursor2, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+          continue;
+        }
+        let t = null;
+        try {
+          t = JSON.parse(line);
+        } catch {
+          await writeState(teamDir, agentId, { offsetBytes: cursor2, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+          continue;
+        }
+        if (!t || !t.id || !t.runId || !t.nodeId) {
+          await writeState(teamDir, agentId, { offsetBytes: cursor2, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+          continue;
+        }
+        const claimed = await tryClaimTask(t, startOffsetBytes, endOffsetBytes, true);
+        if (claimed) return claimed;
+      }
+    }
+    const fullRaw = await import_promises3.default.readFile(qPath, "utf8");
+    let cursor = 0;
+    for (const line of fullRaw.split("\n")) {
+      const lineBytes = Buffer.byteLength(line + "\n");
+      const startOffsetBytes = cursor;
+      const endOffsetBytes = cursor + lineBytes;
+      cursor = endOffsetBytes;
+      if (!line.trim()) continue;
+      let t = null;
+      try {
+        t = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!t || !t.id || !t.runId || !t.nodeId) continue;
+      const existing = await loadClaim(teamDir, agentId, t.id);
+      if (!existing) continue;
+      if (String(existing.workerId ?? "") !== workerId && !isExpiredClaim(existing, leaseSeconds)) continue;
+      const claimed = await tryClaimTask(t, startOffsetBytes, endOffsetBytes, false);
+      if (claimed) return claimed;
+    }
+    return { ok: true, task: null, message: "No new or recoverable tasks." };
+  } finally {
+    await fh.close();
+  }
+}
+async function compactQueue(teamDir, agentId, opts) {
+  const minWaste = typeof opts?.minWasteBytes === "number" ? opts.minWasteBytes : 4096;
+  const qPath = queuePathFor(teamDir, agentId);
+  if (!await fileExists2(qPath)) return { ok: true, compacted: false, reason: "no queue file" };
+  const st = await loadState(teamDir, agentId);
+  if (st.offsetBytes < minWaste) return { ok: true, compacted: false, reason: "below threshold" };
+  const raw = await import_promises3.default.readFile(qPath);
+  const remaining = raw.subarray(st.offsetBytes);
+  const tmpPath = qPath + ".compact.tmp";
+  await import_promises3.default.writeFile(tmpPath, remaining);
+  await import_promises3.default.rename(tmpPath, qPath);
+  await writeState(teamDir, agentId, { offsetBytes: 0, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+  try {
+    const claimsBase = claimsDir(teamDir);
+    if (await fileExists2(claimsBase)) {
+      const prefix = `${agentId}.`;
+      const files = (await import_promises3.default.readdir(claimsBase)).filter((f) => f.startsWith(prefix) && f.endsWith(".json"));
+      for (const f of files) {
+        try {
+          const claimRaw = await import_promises3.default.readFile(import_node_path4.default.join(claimsBase, f), "utf8");
+          const claim = JSON.parse(claimRaw);
+          if (isExpiredClaim(claim, 120)) {
+            await import_promises3.default.unlink(import_node_path4.default.join(claimsBase, f));
+          }
+        } catch {
+        }
+      }
+    }
+  } catch {
+  }
+  return { ok: true, compacted: true, removedBytes: st.offsetBytes, remainingBytes: remaining.length };
+}
+var TERMINAL_STATUSES = /* @__PURE__ */ new Set(["completed", "error", "canceled", "done", "failed"]);
+async function cleanupQueues(teamDir) {
+  const qDir = queueDir(teamDir);
+  const runsDir = import_node_path4.default.join(teamDir, "shared-context", "workflow-runs");
+  let files;
+  try {
+    files = (await import_promises3.default.readdir(qDir)).filter((f) => f.endsWith(".jsonl"));
+  } catch {
+    return { ok: true, queuesProcessed: 0, tasksRemoved: 0, tasksKept: 0 };
+  }
+  let totalRemoved = 0;
+  let totalKept = 0;
+  for (const file of files) {
+    const qPath = import_node_path4.default.join(qDir, file);
+    let raw;
+    try {
+      raw = await import_promises3.default.readFile(qPath, "utf8");
+    } catch {
+      continue;
+    }
+    const lines = raw.split("\n").filter((l) => l.trim());
+    if (!lines.length) continue;
+    const kept = [];
+    for (const line of lines) {
+      try {
+        const task2 = JSON.parse(line);
+        const runPath2 = import_node_path4.default.join(runsDir, task2.runId, "run.json");
+        let remove = false;
+        try {
+          const runRaw = await import_promises3.default.readFile(runPath2, "utf8");
+          const run = JSON.parse(runRaw);
+          if (TERMINAL_STATUSES.has(run.status ?? "")) remove = true;
+        } catch {
+          remove = true;
+        }
+        if (remove) {
+          totalRemoved++;
+        } else {
+          kept.push(line);
+          totalKept++;
+        }
+      } catch {
+        totalRemoved++;
+      }
+    }
+    if (kept.length !== lines.length) {
+      await import_promises3.default.writeFile(qPath, kept.length ? kept.join("\n") + "\n" : "", "utf8");
+      const agentId = file.replace(/\.jsonl$/, "");
+      await writeState(teamDir, agentId, { offsetBytes: 0, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+    }
+  }
+  return { ok: true, queuesProcessed: files.length, tasksRemoved: totalRemoved, tasksKept: totalKept };
+}
+
+// src/lib/workflows/workflow-board-transaction.ts
+var import_node_async_hooks = require("node:async_hooks");
+var import_promises5 = __toESM(require("node:fs/promises"));
+
+// src/lib/workflows/workflow-scheduler-lock.ts
+var import_promises4 = __toESM(require("node:fs/promises"));
+var import_node_path5 = __toESM(require("node:path"));
+var import_node_child_process = require("node:child_process");
+var LOCK_HELPER = String.raw`import fcntl, os, sys, runpy
+from pathlib import Path
+sys.dont_write_bytecode = True
+p = sys.argv[1]
+fd = os.open(p, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(73)
+root = Path(p).parent.parent
+helper = root / "scripts" / "ticket-transition.py"
+flow = root / "shared-context" / "ticket-flow.json"
+journal = root / "shared-context" / ".ticket-transition-journal.json"
+if os.path.lexists(helper) or os.path.lexists(flow) or os.path.lexists(journal):
+    if helper.is_symlink() or helper.parent.is_symlink() or not helper.is_file():
+        raise RuntimeError("Guarded board recovery helper unavailable")
+    sys.path.insert(0, str(helper.parent))
+    reconcile = runpy.run_path(str(helper)).get("reconcile_locked")
+    if not callable(reconcile): raise RuntimeError("Guarded board recovery capability unavailable")
+    reconcile(root)
+print("locked", flush=True)
+sys.stdin.buffer.read()
+os.close(fd)
+`;
+async function withWorkflowSchedulerLock(teamDir, fn) {
+  const root = await import_promises4.default.realpath(teamDir);
+  const dir = import_node_path5.default.join(root, "shared-context");
+  await import_promises4.default.mkdir(dir, { recursive: true });
+  if ((await import_promises4.default.lstat(dir)).isSymbolicLink()) throw new Error("Shared-context symlink is not allowed");
+  const lock = import_node_path5.default.join(dir, ".ticket-board.lock");
+  const child = (0, import_node_child_process.spawn)("python3", ["-u", "-c", LOCK_HELPER, lock], { stdio: ["pipe", "pipe", "pipe"] });
+  let stderr = "";
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk) => {
+    stderr += String(chunk).slice(0, 4096);
+  });
+  const exited = new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", resolve);
+  });
+  void exited.catch(() => void 0);
+  try {
+    await new Promise((resolve, reject) => {
+      let text = "";
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", (chunk) => {
+        text += chunk;
+        if (text.includes("locked\n")) resolve();
+      });
+      child.once("error", reject);
+      child.once("exit", (code) => reject(new Error(code === 73 ? "Workflow scheduler busy: shared ticket board lock" : "Ticket board lock failed: " + stderr)));
+    });
+    const result = await fn();
+    if (child.exitCode !== null) throw new Error("Ticket board lock holder exited during operation");
+    return result;
+  } finally {
+    child.stdin.end();
+    await exited;
+  }
+}
+
+// src/lib/workflows/workflow-board-transaction.ts
+var held = new import_node_async_hooks.AsyncLocalStorage();
+async function withWorkflowBoardTransaction(teamDir, fn) {
+  const root = await import_promises5.default.realpath(teamDir);
+  if (held.getStore()?.get(root)?.active) return fn();
+  return withWorkflowSchedulerLock(root, async () => {
+    const lease = { active: true };
+    const context = new Map(held.getStore());
+    context.set(root, lease);
+    try {
+      return await held.run(context, fn);
+    } finally {
+      lease.active = false;
+    }
+  });
+}
+
+// src/lib/workflows/ticket-dispatch.ts
+var roles = ["lead", "dev", "dev-2", "devops", "test"];
+var terminal = /* @__PURE__ */ new Set(["completed", "blocked", "failed", "cancelled"]);
+var digest = (s) => import_node_crypto2.default.createHash("sha256").update(s).digest("hex");
+var runPath = (root, id) => import_node_path6.default.join(root, "shared-context", "workflow-runs", id, "run.json");
+var safeRunId = (id) => {
+  if (typeof id !== "string" || !/^ticket-[a-f0-9]{32}$/.test(id)) throw new Error("Invalid ticket dispatch run id");
+  return id;
+};
+async function ticketDispatchPolicy(root) {
+  const file = import_node_path6.default.join(root, "shared-context", "ticket-dispatch.json");
+  try {
+    if (!(await import_promises6.default.lstat(file)).isFile()) throw new Error("Invalid ticket-dispatch policy: regular file required (symlink rejected)");
+  } catch (e) {
+    if (e.code === "ENOENT") return null;
+    throw e;
+  }
+  const p = JSON.parse(await import_promises6.default.readFile(file, "utf8"));
+  if (!isRecord(p) || p.version !== 1 || p.mode !== "role-pull" || !Number.isInteger(p.concurrency) || typeof p.concurrency !== "number" || p.concurrency < 1 || p.concurrency > 10 || !Number.isInteger(p.leaseSeconds) || typeof p.leaseSeconds !== "number" || p.leaseSeconds < 60 || p.leaseSeconds > 7200) throw new Error("Invalid ticket-dispatch policy; refusing legacy fallback");
+  return p;
+}
+var isRecord = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var nonempty = (value) => typeof value === "string" && value.trim().length > 0;
+var matches = (value, pattern) => typeof value === "string" && pattern.test(value);
+var timestamp = (value) => matches(value, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 19) === value.slice(0, 19);
+var dispatchId = (teamId, number, revision) => "ticket-" + digest(teamId + ":" + number + ":" + revision).slice(0, 32);
+function validateDispatch(value, expected) {
+  const invalid = () => {
+    throw new Error("Malformed ticket dispatch or identity mismatch: " + expected.runId);
+  };
+  safeRunId(expected.runId);
+  if (!isRecord(value)) return invalid();
+  const r = value;
+  const t = r.ticket;
+  if (r.kind !== "ticket_dispatch" || r.runId !== expected.runId || r.teamId !== expected.teamId || !matches(r.teamId, /^[A-Za-z0-9][A-Za-z0-9_-]*$/) || !["ticket_queued", "ticket_claimed", "recovery_required", ...terminal].includes(String(r.status)) || typeof r.status !== "string" || !timestamp(r.createdAt) || !timestamp(r.updatedAt) || !isRecord(t) || !matches(t.number, /^\d{4,}$/) || !matches(t.revision, /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/) || !nonempty(t.scope) || !nonempty(t.owner) || !roles.includes(t.owner) || !["in-progress", "testing"].includes(String(t.lane)) || t.lane === "in-progress" && !["dev", "dev-2", "devops"].includes(t.owner) || t.lane === "testing" && !["lead", "test"].includes(t.owner) || !matches(t.file, /^work\/(in-progress|testing)\/\d{4,}-[A-Za-z0-9][A-Za-z0-9._-]*\.md$/) || import_node_path6.default.posix.dirname(t.file) !== "work/" + t.lane || !import_node_path6.default.posix.basename(t.file).startsWith(t.number + "-") || t.eligible !== true || !matches(t.fingerprint, /^[a-f0-9]{64}$/) || !Array.isArray(t.dependencies) || !t.dependencies.every((d) => matches(d, /^\d+$/)) || r.runId !== dispatchId(expected.teamId, t.number, t.revision) || r.agentId !== expected.teamId + "-" + t.owner || expected.agentId !== void 0 && r.agentId !== expected.agentId || !isRecord(r.workflow) || r.workflow.file !== "" || r.workflow.id !== "ticket-dispatch-v1" || r.workflow.name !== "Ticket scope pickup" || !isRecord(r.trigger) || r.trigger.kind !== "ticket" || !timestamp(r.trigger.at) || !Array.isArray(r.events) || !r.events.length || !r.events.every((e) => isRecord(e) && timestamp(e.ts) && nonempty(e.type) && (e.evidence === void 0 || nonempty(e.evidence)))) return invalid();
+  const hasLease = r.claimToken !== void 0 || r.workerId !== void 0 || r.expiresAt !== void 0;
+  const needsLease = ["ticket_claimed", "recovery_required", "completed", "blocked", "failed"].includes(r.status);
+  if (hasLease || needsLease) {
+    if (!matches(r.claimToken, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/) || !nonempty(r.workerId) || !timestamp(r.expiresAt)) throw new Error("Malformed ticket claim lease");
+    if (r.status === "ticket_queued" || r.status === "cancelled") return invalid();
+  }
+  return r;
+}
+async function readDispatch(root, identity) {
+  const p = runPath(root, safeRunId(identity.runId));
+  if (!(await import_promises6.default.lstat(import_node_path6.default.dirname(p))).isDirectory() || !(await import_promises6.default.lstat(p)).isFile()) throw new Error("Dispatch run must be a regular file in a real directory; symlink rejected");
+  return validateDispatch(JSON.parse(await import_promises6.default.readFile(p, "utf8")), identity);
+}
+async function tickets(root) {
+  const out = [];
+  const ids = /* @__PURE__ */ new Set();
+  const done = /* @__PURE__ */ new Set();
+  for (const lane of ["backlog", "in-progress", "testing", "done"]) {
+    const dir = import_node_path6.default.join(root, "work", lane);
+    let entries;
+    try {
+      if (!(await import_promises6.default.lstat(dir)).isDirectory()) throw new Error("Ticket lane must be a directory; symlink rejected: " + lane);
+      entries = await import_promises6.default.readdir(dir);
+    } catch (e) {
+      if (e.code === "ENOENT") continue;
+      throw e;
+    }
+    for (const filename of entries.sort()) {
+      const number = filename.match(/^(\d{4,})-[A-Za-z0-9][A-Za-z0-9._-]*\.md$/)?.[1];
+      if (!number) continue;
+      if (ids.has(number)) throw new Error("Duplicate canonical ticket: " + number);
+      ids.add(number);
+      const abs = import_node_path6.default.join(dir, filename);
+      if (!(await import_promises6.default.lstat(abs)).isFile()) throw new Error("Ticket must be a regular file: " + filename);
+      const real = await import_promises6.default.realpath(abs);
+      if (!real.startsWith(await import_promises6.default.realpath(root) + import_node_path6.default.sep)) throw new Error("Ticket escapes team root");
+      const md = await import_promises6.default.readFile(abs, "utf8");
+      const status = ticketField(md, "Status");
+      if (lane === "done" && status === "done") done.add(number);
+      const owner = ticketField(md, "Owner");
+      const revision = ticketField(md, "Dispatch Revision");
+      const scope = ticketField(md, "Dispatch Scope");
+      const deps = ticketField(md, "Dispatch Dependencies");
+      const dependencies = deps === "none" ? [] : deps.split(",").map((v) => v.trim());
+      const approval = ticketField(md, "Dispatch Approval");
+      const eligible = ["in-progress", "testing"].includes(lane) && roles.includes(owner) && (lane !== "in-progress" || ["dev", "dev-2", "devops"].includes(owner)) && (lane !== "testing" || ["lead", "test"].includes(owner)) && status === lane && ticketField(md, "Actionability") === "active" && ticketField(md, "Dispatch") === "ready" && ticketField(md, "Dispatch Gate") === "ready" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(revision) && scope.length > 0 && (approval === "not-required" || approval === "approved") && deps.length > 0 && dependencies.every((d) => /^\d+$/.test(d));
+      const file = import_node_path6.default.relative(root, abs);
+      const fingerprint = digest(JSON.stringify({ file, owner, revision, scope, deps, approval, eligible }));
+      out.push({ file, number, lane, owner, revision, scope, dependencies, eligible, fingerprint });
+    }
+  }
+  return out.map((t) => ({ ...t, eligible: t.eligible && t.dependencies.every((d) => done.has(d)) }));
+}
+function sameAdmission(current, admitted) {
+  return !!current?.eligible && current.fingerprint === admitted.fingerprint && current.file === admitted.file && current.number === admitted.number && current.lane === admitted.lane && current.owner === admitted.owner && current.revision === admitted.revision && current.scope === admitted.scope && JSON.stringify(current.dependencies) === JSON.stringify(admitted.dependencies);
+}
+async function save(root, r, identity) {
+  validateDispatch(r, identity);
+  const p = runPath(root, safeRunId(identity.runId));
+  await import_promises6.default.mkdir(import_node_path6.default.dirname(p), { recursive: true });
+  if (!(await import_promises6.default.lstat(import_node_path6.default.dirname(p))).isDirectory()) throw new Error("Run directory symlink rejected");
+  try {
+    if (!(await import_promises6.default.lstat(p)).isFile()) throw new Error("Run record symlink rejected");
+  } catch (e) {
+    if (e.code !== "ENOENT") throw e;
+  }
+  const temp = p + "." + import_node_crypto2.default.randomUUID() + ".tmp";
+  await import_promises6.default.writeFile(temp, JSON.stringify(r, null, 2) + "\n", { flag: "wx" });
+  await import_promises6.default.rename(temp, p);
+}
+async function runs(root, teamId) {
+  const dir = import_node_path6.default.join(root, "shared-context", "workflow-runs");
+  await import_promises6.default.mkdir(dir, { recursive: true });
+  const out = [];
+  for (const id of (await import_promises6.default.readdir(dir)).filter((v) => v.startsWith("ticket-"))) {
+    safeRunId(id);
+    const r = await readDispatch(root, { teamId, runId: id });
+    out.push(r);
+  }
+  return out;
+}
+async function reconcileTicketDispatch(root, teamId) {
+  const policy = await ticketDispatchPolicy(root);
+  if (!policy) return { enabled: false, admitted: 0 };
+  await assertDispatchStorage(root, teamId);
+  const board = await tickets(root);
+  const records = await runs(root, teamId);
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  for (const r of records) {
+    if (r.status === "ticket_claimed" && Date.parse(r.expiresAt) <= Date.now()) {
+      r.status = "recovery_required";
+      r.updatedAt = now;
+      r.events.push({ ts: now, type: "ticket.lease_expired" });
+      await save(root, r, { teamId, runId: r.runId });
+    }
+    const current = board.find((t) => t.number === r.ticket.number);
+    if (r.status === "ticket_queued" && !sameAdmission(current, r.ticket)) {
+      r.status = "cancelled";
+      r.updatedAt = now;
+      r.events.push({ ts: now, type: "ticket.admission_revoked" });
+      await save(root, r, { teamId, runId: r.runId });
+    }
+  }
+  const active = records.filter((r) => !terminal.has(r.status));
+  let admitted = 0;
+  for (const ticket of board.filter((t) => t.eligible).sort((a, b) => a.number.localeCompare(b.number))) {
+    const runId = dispatchId(teamId, ticket.number, ticket.revision);
+    if (records.some((r2) => r2.runId === runId) || active.some((r2) => r2.ticket.number === ticket.number || r2.ticket.owner === ticket.owner) || active.length >= policy.concurrency) continue;
+    const r = { runId, teamId, kind: "ticket_dispatch", workflow: { file: "", id: "ticket-dispatch-v1", name: "Ticket scope pickup" }, trigger: { kind: "ticket", at: now }, status: "ticket_queued", createdAt: now, updatedAt: now, ticket, agentId: teamId + "-" + ticket.owner, events: [{ ts: now, type: "ticket.admitted" }] };
+    await save(root, r, { teamId, runId: r.runId });
+    records.push(r);
+    active.push(r);
+    admitted++;
+  }
+  for (const r of records.filter((r2) => r2.status === "ticket_queued")) {
+    if (!await hasPendingTaskFor(root, r.agentId, { runId: r.runId, nodeId: "ticket-pickup" })) await enqueueTask(root, r.agentId, { teamId, runId: r.runId, nodeId: "ticket-pickup", kind: "ticket_pickup" });
+  }
+  return { enabled: true, admitted, active: active.length, recoveryRequired: records.filter((r) => r.status === "recovery_required").map((r) => r.runId) };
+}
+async function claimTicketDispatch(root, agentId, task2, workerId) {
+  return withWorkflowBoardTransaction(root, async () => {
+    const policy = await ticketDispatchPolicy(root);
+    if (!policy) throw new Error("Ticket dispatch is disabled");
+    if (task2.kind !== "ticket_pickup" || task2.nodeId !== "ticket-pickup" || !nonempty(workerId)) throw new Error("Ticket task identity mismatch");
+    const identity = { teamId: task2.teamId, runId: task2.runId, agentId };
+    await assertDispatchStorage(root, task2.teamId);
+    const r = await readDispatch(root, identity);
+    if (r.status !== "ticket_queued") return null;
+    const current = (await tickets(root)).find((t) => t.number === r.ticket.number);
+    if (!sameAdmission(current, r.ticket)) {
+      r.status = "cancelled";
+      r.events.push({ ts: (/* @__PURE__ */ new Date()).toISOString(), type: "ticket.admission_revoked" });
+      await save(root, r, identity);
+      return null;
+    }
+    const all = await runs(root, task2.teamId);
+    if (all.some((other) => other.runId !== r.runId && ["ticket_claimed", "recovery_required"].includes(other.status) && other.agentId === agentId)) return null;
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const claimToken = import_node_crypto2.default.randomUUID();
+    const expiresAt = new Date(Date.now() + policy.leaseSeconds * 1e3).toISOString();
+    r.status = "ticket_claimed";
+    r.workerId = workerId;
+    r.claimToken = claimToken;
+    r.updatedAt = now;
+    r.expiresAt = expiresAt;
+    r.events.push({ ts: now, type: "ticket.picked_up" });
+    await save(root, r, identity);
+    return { runId: r.runId, ticket: r.ticket.file, scope: r.ticket.scope, revision: r.ticket.revision, claimToken, expiresAt, instruction: "Execute only this admitted scope in this role session; do not spawn another worker or pull another ticket. Record first action and terminal outcome using ticket-result. Scope completion does not close the ticket." };
+  });
+}
+async function recordTicketDispatchResult(api, opts) {
+  const root = resolveTeamDir(api, opts.teamId);
+  return withWorkflowBoardTransaction(root, async () => {
+    const policy = await ticketDispatchPolicy(root);
+    if (!policy) throw new Error("Ticket dispatch disabled");
+    await assertDispatchStorage(root, opts.teamId);
+    if (!["started", "renew", "completed", "blocked", "failed"].includes(opts.outcome) || !nonempty(opts.evidence)) throw new Error("Valid outcome and nonempty evidence required");
+    const identity = { teamId: opts.teamId, runId: opts.runId };
+    const r = await readDispatch(root, identity);
+    if (r.kind !== "ticket_dispatch" || r.teamId !== opts.teamId || !r.claimToken || r.claimToken !== opts.claimToken || !["ticket_claimed", "recovery_required"].includes(r.status)) throw new Error("Stale or invalid ticket claim");
+    if ((r.status === "recovery_required" || !r.expiresAt || Date.parse(r.expiresAt) <= Date.now()) && ["started", "renew"].includes(opts.outcome)) throw new Error("Expired claim requires a terminal outcome, not renewal");
+    if (["started", "renew"].includes(opts.outcome)) {
+      const current = (await tickets(root)).find((t) => t.number === r.ticket.number);
+      if (!sameAdmission(current, r.ticket)) throw new Error("Ticket admission revoked; stop work and record a terminal blocked outcome");
+    }
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    r.events.push({ ts: now, type: "ticket." + opts.outcome, evidence: opts.evidence });
+    r.updatedAt = now;
+    if (["started", "renew"].includes(opts.outcome)) r.expiresAt = new Date(Date.now() + policy.leaseSeconds * 1e3).toISOString();
+    else r.status = opts.outcome;
+    await save(root, r, identity);
+    return { ok: true, runId: r.runId, status: r.status, expiresAt: r.expiresAt };
+  });
+}
+async function assertDispatchStorage(root, teamId) {
+  for (const relative of ["shared-context/ticket-dispatch.json", "shared-context/workflow-runs", "shared-context/workflow-queues", "work", ...["backlog", "in-progress", "testing", "done"].map((lane) => "work/" + lane)]) {
+    try {
+      if ((await import_promises6.default.lstat(import_node_path6.default.join(root, relative))).isSymbolicLink()) throw new Error("Dispatch symlink rejected: " + relative);
+    } catch (e) {
+      if (e.code !== "ENOENT") throw e;
+    }
+  }
+  const dir = import_node_path6.default.join(root, "shared-context", "workflow-runs");
+  let entries = [];
+  try {
+    entries = await import_promises6.default.readdir(dir);
+  } catch (e) {
+    if (e.code !== "ENOENT") throw e;
+  }
+  for (const id of entries) {
+    const entry = import_node_path6.default.join(dir, id);
+    if ((await import_promises6.default.lstat(entry)).isSymbolicLink()) throw new Error("Run directory symlink rejected");
+    if (!(await import_promises6.default.lstat(entry)).isDirectory()) {
+      if (id.startsWith("ticket-")) throw new Error("Ticket run directory required");
+      if (!id.endsWith(".json")) continue;
+      const r2 = JSON.parse(await import_promises6.default.readFile(entry, "utf8"));
+      if (!isRecord(r2) || !["completed", "cancelled", "rejected", "error"].includes(String(r2.status))) throw new Error("Quiesce existing graph runs before role-pull activation");
+      continue;
+    }
+    const p = import_node_path6.default.join(entry, "run.json");
+    let r;
+    try {
+      if (!(await import_promises6.default.lstat(p)).isFile()) throw new Error("Run record must be a regular file");
+      r = JSON.parse(await import_promises6.default.readFile(p, "utf8"));
+    } catch (e) {
+      if (e.code === "ENOENT" && !id.startsWith("ticket-")) continue;
+      throw e;
+    }
+    if (id.startsWith("ticket-")) validateDispatch(r, { teamId, runId: id });
+    if (!id.startsWith("ticket-") && (!isRecord(r) || !["completed", "cancelled", "rejected", "error"].includes(String(r.status)))) throw new Error("Quiesce existing graph runs before role-pull activation");
+  }
+  const queues = import_node_path6.default.join(root, "shared-context", "workflow-queues");
+  try {
+    for (const name of await import_promises6.default.readdir(queues)) if ((await import_promises6.default.lstat(import_node_path6.default.join(queues, name))).isSymbolicLink()) throw new Error("Queue symlink rejected");
+  } catch (e) {
+    if (e.code !== "ENOENT") throw e;
+  }
+}
+
+// index.ts
+var import_node_path32 = __toESM(require("node:path"));
+var import_promises27 = __toESM(require("node:fs/promises"));
 var import_json5 = __toESM(require_lib());
 
 // src/lib/agent-config.ts
@@ -9140,14 +10151,14 @@ async function promptConfirmWithPlan(plan, question, options) {
 }
 
 // src/handlers/recipes.ts
-var import_node_path6 = __toESM(require("node:path"));
-var import_promises4 = __toESM(require("node:fs/promises"));
+var import_node_path9 = __toESM(require("node:path"));
+var import_promises8 = __toESM(require("node:fs/promises"));
 init_config();
 init_recipes();
 init_recipe_frontmatter();
 
 // src/lib/skill-install.ts
-var import_node_path3 = __toESM(require("node:path"));
+var import_node_path8 = __toESM(require("node:path"));
 init_fs_utils();
 function skillInstallCommands(cfg, skills) {
   const lines = [
@@ -9159,123 +10170,10 @@ function skillInstallCommands(cfg, skills) {
 async function detectMissingSkills(installDir, skills) {
   const missing = [];
   for (const s of skills) {
-    const p = import_node_path3.default.join(installDir, s);
+    const p = import_node_path8.default.join(installDir, s);
     if (!await fileExists(p)) missing.push(s);
   }
   return missing;
-}
-
-// src/lib/workspace.ts
-var import_node_os = __toESM(require("node:os"));
-var import_node_path5 = __toESM(require("node:path"));
-init_fs_utils();
-
-// src/lib/lanes.ts
-var import_promises3 = __toESM(require("node:fs/promises"));
-var import_node_path4 = __toESM(require("node:path"));
-init_fs_utils();
-var RecipesCliError = class extends Error {
-  code;
-  command;
-  missingPath;
-  suggestedFix;
-  constructor(opts) {
-    super(opts.message);
-    this.name = "RecipesCliError";
-    this.code = opts.code;
-    this.command = opts.command;
-    this.missingPath = opts.missingPath;
-    this.suggestedFix = opts.suggestedFix;
-  }
-};
-function ticketStageDir(teamDir, stage) {
-  return stage === "assignments" ? import_node_path4.default.join(teamDir, "work", "assignments") : import_node_path4.default.join(teamDir, "work", stage);
-}
-async function ensureLaneDir(opts) {
-  const laneDir2 = import_node_path4.default.join(opts.teamDir, "work", opts.lane);
-  const existed = await fileExists(laneDir2);
-  if (!existed) {
-    try {
-      await import_promises3.default.mkdir(laneDir2, { recursive: true });
-    } catch (e) {
-      throw new RecipesCliError({
-        code: "LANE_DIR_CREATE_FAILED",
-        command: opts.command,
-        missingPath: laneDir2,
-        suggestedFix: `mkdir -p ${import_node_path4.default.join("work", opts.lane)}`,
-        message: `Failed to create required lane directory: ${laneDir2}` + (opts.command ? ` (command: ${opts.command})` : "") + (e instanceof Error ? `
-Underlying error: ${e.message}` : "")
-      });
-    }
-    if (!opts.quiet) {
-      const rel = import_node_path4.default.join("work", opts.lane);
-      console.error(`[recipes] migration: created ${rel}/ (older workspace missing this lane)`);
-    }
-  }
-  return { path: laneDir2, created: !existed };
-}
-
-// src/lib/workspace.ts
-function resolveWorkspaceRoot(api) {
-  const root = api.config.agents?.defaults?.workspace;
-  if (root) return root;
-  const envRoot = process.env.OPENCLAW_WORKSPACE;
-  if (envRoot) return envRoot;
-  return import_node_path5.default.join(import_node_os.default.homedir(), ".openclaw", "workspace");
-}
-function resolveCanonicalWorkspaceRoot(api) {
-  const candidate = api.config.agents?.defaults?.workspace;
-  if (candidate) {
-    const abs = import_node_path5.default.resolve(candidate);
-    const parts = abs.split(import_node_path5.default.sep).filter(Boolean);
-    const idx = [...parts].reverse().findIndex((p) => p.startsWith("workspace-"));
-    if (idx >= 0) {
-      const segIdx = parts.length - 1 - idx;
-      const teamDir = import_node_path5.default.isAbsolute(abs) ? import_node_path5.default.sep + import_node_path5.default.join(...parts.slice(0, segIdx + 1)) : import_node_path5.default.join(...parts.slice(0, segIdx + 1));
-      return import_node_path5.default.resolve(teamDir, "..", "workspace");
-    }
-  }
-  return resolveWorkspaceRoot(api);
-}
-function tryResolveTeamDirFromAnyDir(dir, teamId) {
-  const seg = `workspace-${teamId}`;
-  const abs = import_node_path5.default.resolve(dir);
-  const parts = abs.split(import_node_path5.default.sep).filter(Boolean);
-  const idx = parts.lastIndexOf(seg);
-  if (idx >= 0) {
-    const prefix = parts.slice(0, idx + 1);
-    return import_node_path5.default.isAbsolute(abs) ? import_node_path5.default.sep + import_node_path5.default.join(...prefix) : import_node_path5.default.join(...prefix);
-  }
-  return void 0;
-}
-function resolveTeamDir(api, teamId) {
-  const envTeamDir = process.env.OPENCLAW_TEAM_DIR;
-  if (envTeamDir) return import_node_path5.default.resolve(envTeamDir);
-  const agentWorkspace = api.config.agents?.defaults?.workspace;
-  if (agentWorkspace) {
-    const resolved = tryResolveTeamDirFromAnyDir(agentWorkspace, teamId);
-    if (resolved) return resolved;
-  }
-  const cwdResolved = tryResolveTeamDirFromAnyDir(process.cwd(), teamId);
-  if (cwdResolved) return cwdResolved;
-  const workspaceRoot = resolveWorkspaceRoot(api);
-  return import_node_path5.default.resolve(workspaceRoot, "..", "workspace-" + teamId);
-}
-async function ensureTicketStageDirs(teamDir) {
-  await Promise.all([
-    ensureDir(import_node_path5.default.join(teamDir, "work")),
-    ensureDir(ticketStageDir(teamDir, "backlog")),
-    ensureDir(ticketStageDir(teamDir, "in-progress")),
-    ensureDir(ticketStageDir(teamDir, "testing")),
-    ensureDir(ticketStageDir(teamDir, "done")),
-    ensureDir(ticketStageDir(teamDir, "assignments"))
-  ]);
-}
-async function resolveTeamContext(api, teamId) {
-  const teamDir = resolveTeamDir(api, teamId);
-  const workspaceRoot = import_node_path5.default.resolve(teamDir, "..", "workspace");
-  await ensureTicketStageDirs(teamDir);
-  return { workspaceRoot, teamDir };
 }
 
 // src/handlers/recipes.ts
@@ -9285,12 +10183,12 @@ async function handleRecipesList(api) {
   const rows = [];
   for (const f of files) {
     try {
-      const md = await import_promises4.default.readFile(f.path, "utf8");
+      const md = await import_promises8.default.readFile(f.path, "utf8");
       const { frontmatter } = parseFrontmatter(md);
       rows.push({ id: frontmatter.id, name: frontmatter.name, kind: frontmatter.kind, source: f.source });
     } catch (e) {
       rows.push({
-        id: import_node_path6.default.basename(f.path),
+        id: import_node_path9.default.basename(f.path),
         name: `INVALID: ${e.message}`,
         kind: "invalid",
         source: f.source
@@ -9307,10 +10205,10 @@ async function handleRecipesStatus(api, id) {
   const cfg = getRecipesConfig(api.config);
   const files = await listRecipeFiles(api, cfg);
   const workspaceRoot = resolveWorkspaceRoot(api);
-  const installDir = import_node_path6.default.join(workspaceRoot, cfg.workspaceSkillsDir);
+  const installDir = import_node_path9.default.join(workspaceRoot, cfg.workspaceSkillsDir);
   const out = [];
   for (const f of files) {
-    const md = await import_promises4.default.readFile(f.path, "utf8");
+    const md = await import_promises8.default.readFile(f.path, "utf8");
     const { frontmatter } = parseFrontmatter(md);
     if (id && frontmatter.id !== id) continue;
     const req = frontmatter.requiredSkills ?? [];
@@ -9342,7 +10240,7 @@ async function handleRecipesBindings(api) {
 }
 
 // src/handlers/install.ts
-var import_node_path7 = __toESM(require("node:path"));
+var import_node_path10 = __toESM(require("node:path"));
 init_config();
 init_fs_utils();
 init_recipes();
@@ -9364,26 +10262,26 @@ function resolveInstallScope(options) {
 function resolveInstallDir(stateDir, cfg, scope, agentIdOpt, teamIdOpt) {
   if (scope === "agent") {
     if (!agentIdOpt) throw new Error("--agent-id cannot be empty");
-    const agentWorkspace = import_node_path7.default.resolve(stateDir, `workspace-${agentIdOpt}`);
+    const agentWorkspace = import_node_path10.default.resolve(stateDir, `workspace-${agentIdOpt}`);
     return {
       workdir: agentWorkspace,
       dirName: cfg.workspaceSkillsDir,
-      installDir: import_node_path7.default.join(agentWorkspace, cfg.workspaceSkillsDir)
+      installDir: import_node_path10.default.join(agentWorkspace, cfg.workspaceSkillsDir)
     };
   }
   if (scope === "team") {
     if (!teamIdOpt) throw new Error("--team-id cannot be empty");
-    const teamWorkspace = import_node_path7.default.resolve(stateDir, `workspace-${teamIdOpt}`);
+    const teamWorkspace = import_node_path10.default.resolve(stateDir, `workspace-${teamIdOpt}`);
     return {
       workdir: teamWorkspace,
       dirName: cfg.workspaceSkillsDir,
-      installDir: import_node_path7.default.join(teamWorkspace, cfg.workspaceSkillsDir)
+      installDir: import_node_path10.default.join(teamWorkspace, cfg.workspaceSkillsDir)
     };
   }
   return {
     workdir: stateDir,
     dirName: "skills",
-    installDir: import_node_path7.default.join(stateDir, "skills")
+    installDir: import_node_path10.default.join(stateDir, "skills")
   };
 }
 async function handleInstallSkill(api, options) {
@@ -9396,7 +10294,7 @@ async function handleInstallSkill(api, options) {
     recipe = null;
   }
   const baseWorkspace = resolveWorkspaceRoot(api);
-  const stateDir = import_node_path7.default.resolve(baseWorkspace, "..");
+  const stateDir = import_node_path10.default.resolve(baseWorkspace, "..");
   const { scope, agentIdOpt, teamIdOpt } = resolveInstallScope(options);
   const { workdir, dirName, installDir } = resolveInstallDir(stateDir, cfg, scope, agentIdOpt, teamIdOpt);
   await ensureDir(installDir);
@@ -9443,25 +10341,99 @@ async function handleInstallMarketplaceRecipe(api, options) {
     slug: options.slug
   });
   const s = String(options.slug ?? "").trim();
-  const recipesDir = import_node_path7.default.join(baseWorkspace, cfg.workspaceRecipesDir);
+  const recipesDir = import_node_path10.default.join(baseWorkspace, cfg.workspaceRecipesDir);
   await ensureDir(recipesDir);
-  const destPath = import_node_path7.default.join(recipesDir, `${s}.md`);
+  const destPath = import_node_path10.default.join(recipesDir, `${s}.md`);
   await writeFileSafely(destPath, md, options.overwrite ? "overwrite" : "createOnly");
   return { ok: true, slug: s, wrote: destPath, sourceUrl, metaUrl };
 }
 
 // src/handlers/tickets.ts
-var import_node_path11 = __toESM(require("node:path"));
-var import_promises8 = __toESM(require("node:fs/promises"));
+var import_node_path15 = __toESM(require("node:path"));
+var import_promises13 = __toESM(require("node:fs/promises"));
 init_fs_utils();
 
+// src/lib/ticket-transition.ts
+var import_promises9 = __toESM(require("node:fs/promises"));
+var import_node_crypto3 = require("node:crypto");
+var import_node_path11 = __toESM(require("node:path"));
+async function isGuardedTicketBoard(teamDir) {
+  for (const relative of ["shared-context/ticket-flow.json", "scripts/ticket-transition.py", "shared-context/.ticket-transition-journal.json"]) {
+    try {
+      await import_promises9.default.lstat(import_node_path11.default.join(teamDir, relative));
+      return true;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  return false;
+}
+function validateTransitionReceipt(payload, operation) {
+  if (payload.contract !== "ticket-transition-v1" || payload.operation !== operation || typeof payload.from !== "string" || typeof payload.to !== "string" || typeof payload.content !== "string" || typeof payload.revision !== "string" || (0, import_node_crypto3.createHash)("sha256").update(payload.content).digest("hex") !== payload.revision) {
+    throw new Error("Invalid guarded ticket transition response");
+  }
+}
+function transitionError(result) {
+  return new Error((result.stderr || result.stdout || "Guarded ticket transition failed").trim());
+}
+async function guardedTicketTransition(opts) {
+  if (!await isGuardedTicketBoard(opts.teamDir)) return null;
+  if (opts.lane === "done") {
+    throw new Error("Done transitions are synchronizer-owned; run the configured closeout helper");
+  }
+  const helper = import_node_path11.default.join(opts.teamDir, "scripts", "ticket-transition.py");
+  try {
+    await import_promises9.default.access(helper);
+  } catch {
+    throw new Error("Guarded ticket board requires scripts/ticket-transition.py; refusing direct mutation");
+  }
+  const system = opts.api?.runtime?.system;
+  if (!system?.runCommandWithTimeout) {
+    throw new Error("Guarded ticket transition requires the OpenClaw command runtime");
+  }
+  const recovered = await system.runCommandWithTimeout(
+    ["python3", helper, "--root", opts.teamDir, "--reconcile", "--json"],
+    { cwd: opts.teamDir, timeoutMs: 3e4 }
+  );
+  if (recovered.code !== 0) throw transitionError(recovered);
+  const recoveryReceipt = JSON.parse(recovered.stdout);
+  if (recoveryReceipt.contract !== "ticket-transition-recovery-v1" || typeof recoveryReceipt.recovered !== "boolean") {
+    throw new Error("Invalid guarded ticket recovery response");
+  }
+  const argv = [
+    "python3",
+    helper,
+    "--root",
+    opts.teamDir,
+    "--ticket",
+    opts.ticket,
+    "--operation",
+    opts.operation,
+    "--json"
+  ];
+  if (opts.lane) argv.push("--to-lane", opts.lane);
+  if (opts.owner) argv.push("--owner", opts.owner);
+  if (opts.dryRun) argv.push("--dry-run");
+  if (opts.expectedRevision !== void 0) argv.push("--expected-revision", opts.expectedRevision);
+  const result = await system.runCommandWithTimeout(argv, {
+    cwd: opts.teamDir,
+    timeoutMs: 3e4
+  });
+  if (result.code !== 0) {
+    throw transitionError(result);
+  }
+  const payload = JSON.parse(result.stdout);
+  validateTransitionReceipt(payload, opts.operation);
+  return { srcPath: payload.from, destPath: payload.to, moved: payload.from !== payload.to };
+}
+
 // src/lib/ticket-workflow.ts
-var import_promises6 = __toESM(require("node:fs/promises"));
-var import_node_path9 = __toESM(require("node:path"));
+var import_promises11 = __toESM(require("node:fs/promises"));
+var import_node_path13 = __toESM(require("node:path"));
 
 // src/lib/ticket-finder.ts
-var import_node_path8 = __toESM(require("node:path"));
-var import_promises5 = __toESM(require("node:fs/promises"));
+var import_node_path12 = __toESM(require("node:path"));
+var import_promises10 = __toESM(require("node:fs/promises"));
 init_fs_utils();
 function laneDir(teamDir, lane) {
   return ticketStageDir(teamDir, lane);
@@ -9472,7 +10444,7 @@ async function computeNextTicketNumber(teamDir) {
   for (const lane of LANE_SEARCH_ORDER) {
     const dir = ticketStageDir(teamDir, lane);
     if (!await fileExists(dir)) continue;
-    const files = await import_promises5.default.readdir(dir);
+    const files = await import_promises10.default.readdir(dir);
     for (const f of files) {
       const m = f.match(TICKET_FILENAME_REGEX);
       if (m) max = Math.max(max, Number(m[1]));
@@ -9494,11 +10466,11 @@ async function findTicketFile(opts) {
   for (const lane of lanes) {
     const dir = laneDir(opts.teamDir, lane);
     if (!await fileExists(dir)) continue;
-    const files = await import_promises5.default.readdir(dir);
+    const files = await import_promises10.default.readdir(dir);
     for (const f of files) {
       if (!f.endsWith(".md")) continue;
-      if (ticketNum && f.startsWith(`${ticketNum}-`)) return import_node_path8.default.join(dir, f);
-      if (!ticketNum && f.replace(/\.md$/, "") === ticketArg) return import_node_path8.default.join(dir, f);
+      if (ticketNum && f.startsWith(`${ticketNum}-`)) return import_node_path12.default.join(dir, f);
+      if (!ticketNum && f.replace(/\.md$/, "") === ticketArg) return import_node_path12.default.join(dir, f);
     }
   }
   return null;
@@ -9521,40 +10493,54 @@ async function findTicketFile2(teamDir, ticketArgRaw) {
   return findTicketFile({ teamDir, ticket: ticketArgRaw });
 }
 async function takeTicket(opts) {
+  const guarded = await guardedTicketTransition({
+    ...opts,
+    operation: "take",
+    lane: "in-progress",
+    owner: opts.owner ?? "dev"
+  });
+  if (guarded) return guarded;
   const teamDir = opts.teamDir;
   const owner = (opts.owner ?? "dev").trim() || "dev";
   const ownerSafe = owner.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/(^-|-$)/g, "") || "dev";
   const srcPath = await findTicketFile2(teamDir, opts.ticket);
   if (!srcPath) throw new Error(`Ticket not found: ${opts.ticket}`);
-  if (srcPath.includes(`${import_node_path9.default.sep}work${import_node_path9.default.sep}done${import_node_path9.default.sep}`)) throw new Error("Cannot take a done ticket (already completed)");
+  if (srcPath.includes(`${import_node_path13.default.sep}work${import_node_path13.default.sep}done${import_node_path13.default.sep}`)) throw new Error("Cannot take a done ticket (already completed)");
   const inProgressDir = (await ensureLaneDir({ teamDir, lane: "in-progress", command: "openclaw recipes take" })).path;
-  const filename = import_node_path9.default.basename(srcPath);
-  const destPath = import_node_path9.default.join(inProgressDir, filename);
+  const filename = import_node_path13.default.basename(srcPath);
+  const destPath = import_node_path13.default.join(inProgressDir, filename);
   const alreadyInProgress = srcPath === destPath;
-  const md = await import_promises6.default.readFile(srcPath, "utf8");
+  const md = await import_promises11.default.readFile(srcPath, "utf8");
   const nextMd = patchTicketFields(md, { ownerSafe, status: "in-progress" });
-  await import_promises6.default.writeFile(srcPath, nextMd, "utf8");
+  await import_promises11.default.writeFile(srcPath, nextMd, "utf8");
   if (!alreadyInProgress) {
-    await import_promises6.default.rename(srcPath, destPath);
+    await import_promises11.default.rename(srcPath, destPath);
   }
   return { srcPath, destPath, moved: !alreadyInProgress };
 }
 async function handoffTicket(opts) {
+  const guarded = await guardedTicketTransition({
+    ...opts,
+    operation: "handoff",
+    lane: "testing",
+    owner: opts.tester ?? "test"
+  });
+  if (guarded) return guarded;
   const teamDir = opts.teamDir;
   const tester = (opts.tester ?? "test").trim() || "test";
   const testerSafe = tester.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/(^-|-$)/g, "") || "test";
   const srcPath = await findTicketFile2(teamDir, opts.ticket);
   if (!srcPath) throw new Error(`Ticket not found: ${opts.ticket}`);
-  if (srcPath.includes(`${import_node_path9.default.sep}work${import_node_path9.default.sep}done${import_node_path9.default.sep}`)) throw new Error("Cannot handoff a done ticket (already completed)");
+  if (srcPath.includes(`${import_node_path13.default.sep}work${import_node_path13.default.sep}done${import_node_path13.default.sep}`)) throw new Error("Cannot handoff a done ticket (already completed)");
   const testingDir = (await ensureLaneDir({ teamDir, lane: "testing", command: "openclaw recipes handoff" })).path;
-  const filename = import_node_path9.default.basename(srcPath);
-  const destPath = import_node_path9.default.join(testingDir, filename);
+  const filename = import_node_path13.default.basename(srcPath);
+  const destPath = import_node_path13.default.join(testingDir, filename);
   const alreadyInTesting = srcPath === destPath;
-  const md = await import_promises6.default.readFile(srcPath, "utf8");
+  const md = await import_promises11.default.readFile(srcPath, "utf8");
   const nextMd = patchTicketFields(md, { ownerSafe: testerSafe, status: "testing" });
-  await import_promises6.default.writeFile(srcPath, nextMd, "utf8");
+  await import_promises11.default.writeFile(srcPath, nextMd, "utf8");
   if (!alreadyInTesting) {
-    await import_promises6.default.rename(srcPath, destPath);
+    await import_promises11.default.rename(srcPath, destPath);
   }
   return { srcPath, destPath, moved: !alreadyInTesting };
 }
@@ -9579,7 +10565,7 @@ function patchTicketOwner(md, owner) {
 function patchTicketStatus(md, status) {
   return patchTicketField(md, "Status", status);
 }
-async function handleTickets(api, options) {
+async function readTicketsUnlocked(api, options) {
   const teamId = String(options.teamId);
   const { teamDir } = await resolveTeamContext(api, teamId);
   const dirs = {
@@ -9590,14 +10576,14 @@ async function handleTickets(api, options) {
   };
   const readTickets = async (dir, stage) => {
     if (!await fileExists(dir)) return [];
-    const files = (await import_promises8.default.readdir(dir)).filter((f) => f.endsWith(".md")).sort();
+    const files = (await import_promises13.default.readdir(dir)).filter((f) => f.endsWith(".md")).sort();
     return files.map((f) => {
       const m = f.match(TICKET_FILENAME_REGEX);
       return {
         stage,
         number: m ? Number(m[1]) : null,
         id: m ? `${m[1]}-${m[2]}` : f.replace(/\.md$/, ""),
-        file: import_node_path11.default.join(dir, f)
+        file: import_node_path15.default.join(dir, f)
       };
     });
   };
@@ -9614,6 +10600,11 @@ async function handleTickets(api, options) {
     done
   };
 }
+async function handleTickets(api, options) {
+  const teamDir = resolveTeamDir(api, options.teamId);
+  if (!await isGuardedTicketBoard(teamDir)) return readTicketsUnlocked(api, options);
+  return withWorkflowSchedulerLock(teamDir, () => readTicketsUnlocked(api, options));
+}
 async function handleMoveTicket(api, options) {
   const teamId = String(options.teamId);
   const { teamDir } = await resolveTeamContext(api, teamId);
@@ -9621,12 +10612,26 @@ async function handleMoveTicket(api, options) {
   if (!VALID_STAGES.includes(dest)) {
     throw new Error("--to must be one of: backlog, in-progress, testing, done");
   }
+  const guarded = await guardedTicketTransition({
+    api,
+    teamDir,
+    ticket: options.ticket,
+    operation: "move",
+    lane: dest,
+    dryRun: options.dryRun
+  });
+  if (guarded) {
+    const plan2 = { from: guarded.srcPath, to: guarded.destPath };
+    if (options.dryRun) return { ok: true, plan: plan2 };
+    scheduleManifestRegeneration(api);
+    return { ok: true, ...plan2 };
+  }
   const srcPath = await findTicketFile2(teamDir, options.ticket);
   if (!srcPath) throw new Error(`Ticket not found: ${options.ticket}`);
   const destDir = ticketStageDir(teamDir, dest);
   await ensureDir(destDir);
-  const filename = import_node_path11.default.basename(srcPath);
-  const destPath = import_node_path11.default.join(destDir, filename);
+  const filename = import_node_path15.default.basename(srcPath);
+  const destPath = import_node_path15.default.join(destDir, filename);
   const plan = { from: srcPath, to: destPath };
   if (options.dryRun) return { ok: true, plan };
   const patchStatus = (md2) => {
@@ -9644,10 +10649,10 @@ Completed: ${completed}`);
     }
     return out;
   };
-  const md = await import_promises8.default.readFile(srcPath, "utf8");
+  const md = await import_promises13.default.readFile(srcPath, "utf8");
   const patched = patchStatus(md);
-  await import_promises8.default.writeFile(srcPath, patched, "utf8");
-  if (srcPath !== destPath) await import_promises8.default.rename(srcPath, destPath);
+  await import_promises13.default.writeFile(srcPath, patched, "utf8");
+  if (srcPath !== destPath) await import_promises13.default.rename(srcPath, destPath);
   scheduleManifestRegeneration(api);
   return { ok: true, from: srcPath, to: destPath };
 }
@@ -9655,9 +10660,18 @@ async function handleAssign(api, options) {
   const teamId = String(options.teamId);
   const { teamDir } = await resolveTeamContext(api, teamId);
   const owner = String(options.owner);
-  if (!VALID_ROLES.includes(owner)) {
-    throw new Error("--owner must be one of: dev, devops, lead, test");
+  if (![...VALID_ROLES, "dev-2"].includes(owner)) {
+    throw new Error("--owner must be one of: dev, dev-2, devops, lead, test");
   }
+  const guarded = await guardedTicketTransition({
+    api,
+    teamDir,
+    ticket: options.ticket,
+    operation: "assign",
+    owner,
+    dryRun: options.dryRun
+  });
+  if (guarded) return { ok: true, plan: { ticketPath: guarded.destPath, owner } };
   const ticketPath = await findTicketFile2(teamDir, options.ticket);
   if (!ticketPath) throw new Error(`Ticket not found: ${options.ticket}`);
   const plan = { ticketPath, owner };
@@ -9668,22 +10682,22 @@ async function handleAssign(api, options) {
 Owner: ${owner}
 `);
   };
-  const md = await import_promises8.default.readFile(ticketPath, "utf8");
+  const md = await import_promises13.default.readFile(ticketPath, "utf8");
   const nextMd = patchOwner(md);
-  await import_promises8.default.writeFile(ticketPath, nextMd, "utf8");
+  await import_promises13.default.writeFile(ticketPath, nextMd, "utf8");
   return { ok: true, plan };
 }
 async function dryRunTicketMove(teamDir, ticket, lane) {
   const srcPath = await findTicketFile2(teamDir, ticket);
   if (!srcPath) throw new Error(`Ticket not found: ${ticket}`);
-  const filename = import_node_path11.default.basename(srcPath);
-  const destPath = import_node_path11.default.join(ticketStageDir(teamDir, lane), filename);
+  const filename = import_node_path15.default.basename(srcPath);
+  const destPath = import_node_path15.default.join(ticketStageDir(teamDir, lane), filename);
   return { from: srcPath, to: destPath };
 }
 async function resolveTeamAndValidateRole(api, teamId, role, optionName) {
   const { teamDir } = await resolveTeamContext(api, teamId);
-  if (!VALID_ROLES.includes(role)) {
-    throw new Error(`--${optionName} must be one of: dev, devops, lead, test`);
+  if (![...VALID_ROLES, "dev-2"].includes(role)) {
+    throw new Error(`--${optionName} must be one of: dev, dev-2, devops, lead, test`);
   }
   return { teamDir };
 }
@@ -9691,44 +10705,59 @@ async function handleTake(api, options) {
   const teamId = String(options.teamId);
   const owner = String(options.owner ?? "dev");
   const { teamDir } = await resolveTeamAndValidateRole(api, teamId, owner, "owner");
-  if (options.dryRun) {
+  if (options.dryRun && !await isGuardedTicketBoard(teamDir)) {
     const plan = await dryRunTicketMove(teamDir, options.ticket, "in-progress");
     return { plan: { ...plan, owner } };
   }
-  return takeTicket({
+  const result = await takeTicket({
+    api,
+    dryRun: options.dryRun,
     teamDir,
     ticket: options.ticket,
     owner,
     overwriteAssignment: !!options.overwrite
   });
+  return options.dryRun ? { plan: { from: result.srcPath, to: result.destPath, owner } } : result;
 }
 async function handleHandoff(api, options) {
   const teamId = String(options.teamId);
   const tester = String(options.tester ?? "test");
   const { teamDir } = await resolveTeamAndValidateRole(api, teamId, tester, "tester");
-  if (options.dryRun) {
+  if (options.dryRun && !await isGuardedTicketBoard(teamDir)) {
     const plan = await dryRunTicketMove(teamDir, options.ticket, "testing");
     return {
       plan: { ...plan, tester, note: plan.from.includes("testing") ? "already-in-testing" : "move-to-testing" }
     };
   }
-  return handoffTicket({
+  const result = await handoffTicket({
+    api,
+    dryRun: options.dryRun,
     teamDir,
     ticket: options.ticket,
     tester,
     overwriteAssignment: !!options.overwrite
   });
+  return options.dryRun ? { plan: { from: result.srcPath, to: result.destPath, tester } } : result;
 }
 async function handleDispatch(api, options) {
   const teamId = String(options.teamId);
   const { teamDir } = await resolveTeamContext(api, teamId);
   const owner = String(options.owner ?? "dev");
-  if (!VALID_ROLES.includes(owner)) {
-    throw new Error("--owner must be one of: dev, devops, lead, test");
+  if (![...VALID_ROLES, "dev-2"].includes(owner)) {
+    throw new Error("--owner must be one of: dev, dev-2, devops, lead, test");
   }
   const requestText = options.requestText.trim();
   if (!requestText) throw new Error("Request cannot be empty");
-  const inboxDir = import_node_path11.default.join(teamDir, "inbox");
+  if (await isGuardedTicketBoard(teamDir)) {
+    const result = await handleTicketService(api, {
+      teamId,
+      contract: TICKET_SERVICE_CONTRACT,
+      requestJson: JSON.stringify({ operation: "intake", requestText, owner, dryRun: !!options.dryRun })
+    });
+    if (!options.dryRun) scheduleManifestRegeneration(api);
+    return result;
+  }
+  const inboxDir = import_node_path15.default.join(teamDir, "inbox");
   const backlogDir = ticketStageDir(teamDir, "backlog");
   const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 60) || "request";
   const nowKey = () => {
@@ -9740,8 +10769,8 @@ async function handleDispatch(api, options) {
   const ticketNumStr = String(ticketNum).padStart(4, "0");
   const title = requestText.length > 80 ? requestText.slice(0, 77) + "\u2026" : requestText;
   const baseSlug = slugify(title);
-  const inboxPath = import_node_path11.default.join(inboxDir, `${nowKey()}-${baseSlug}.md`);
-  const ticketPath = import_node_path11.default.join(backlogDir, `${ticketNumStr}-${baseSlug}.md`);
+  const inboxPath = import_node_path15.default.join(inboxDir, `${nowKey()}-${baseSlug}.md`);
+  const ticketPath = import_node_path15.default.join(backlogDir, `${ticketNumStr}-${baseSlug}.md`);
   const receivedIso = (/* @__PURE__ */ new Date()).toISOString();
   const inboxMd = `# Inbox \u2014 ${teamId}
 
@@ -9755,14 +10784,15 @@ ${requestText}
 - Owner: ${owner}
 
 ## Links
-- Ticket: ${import_node_path11.default.relative(teamDir, ticketPath)}
+- Ticket: ${import_node_path15.default.relative(teamDir, ticketPath)}
 `;
+  const backlogStatus = await isGuardedTicketBoard(teamDir) ? "backlog" : "queued";
   const ticketMd = `# ${ticketNumStr}-${baseSlug}
 
 Created: ${receivedIso}
 Owner: ${owner}
-Status: queued
-Inbox: ${import_node_path11.default.relative(teamDir, inboxPath)}
+Status: ${backlogStatus}
+Inbox: ${import_node_path15.default.relative(teamDir, inboxPath)}
 
 ## Context
 ${requestText}
@@ -9798,8 +10828,8 @@ ${requestText}
     api.runtime.system.enqueueSystemEvent(
       [
         `Dispatch created new intake for team: ${teamId}`,
-        `- Inbox: ${import_node_path11.default.relative(teamDir, inboxPath)}`,
-        `- Backlog: ${import_node_path11.default.relative(teamDir, ticketPath)}`,
+        `- Inbox: ${import_node_path15.default.relative(teamDir, inboxPath)}`,
+        `- Backlog: ${import_node_path15.default.relative(teamDir, ticketPath)}`,
         // Assignment stubs are deprecated; no assignment artifact is created.
         `Action: please triage/normalize the ticket (fill Requirements/AC/tasks) and move it through the workflow.`
       ].join("\n"),
@@ -9815,30 +10845,30 @@ ${requestText}
 
 // src/handlers/team.ts
 init_config();
-var import_node_path18 = __toESM(require("node:path"));
-var import_promises11 = __toESM(require("node:fs/promises"));
+var import_node_path22 = __toESM(require("node:path"));
+var import_promises16 = __toESM(require("node:fs/promises"));
 init_fs_utils();
 
 // src/lib/json-utils.ts
-var import_node_path12 = __toESM(require("node:path"));
-var import_promises9 = __toESM(require("node:fs/promises"));
+var import_node_path16 = __toESM(require("node:path"));
+var import_promises14 = __toESM(require("node:fs/promises"));
 init_fs_utils();
 async function readJsonFile(p) {
   try {
-    const raw = await import_promises9.default.readFile(p, "utf8");
+    const raw = await import_promises14.default.readFile(p, "utf8");
     return JSON.parse(raw);
   } catch {
     return null;
   }
 }
 async function writeJsonFile(p, data) {
-  await ensureDir(import_node_path12.default.dirname(p));
-  await import_promises9.default.writeFile(p, JSON.stringify(data, null, 2) + "\n", "utf8");
+  await ensureDir(import_node_path16.default.dirname(p));
+  await import_promises14.default.writeFile(p, JSON.stringify(data, null, 2) + "\n", "utf8");
 }
 
 // src/lib/remove-team.ts
-var import_promises10 = __toESM(require("node:fs/promises"));
-var import_node_path13 = __toESM(require("node:path"));
+var import_promises15 = __toESM(require("node:fs/promises"));
+var import_node_path17 = __toESM(require("node:path"));
 init_agents_shape();
 function stampTeamId(teamId) {
   return `recipes.teamId=${teamId}`;
@@ -9856,14 +10886,14 @@ function validateRemovalTeamId(value) {
 }
 async function validateRemovalWorkspace(workspaceRoot, teamId, candidate) {
   validateRemovalTeamId(teamId);
-  const parent = import_node_path13.default.dirname(import_node_path13.default.resolve(workspaceRoot));
-  const expected = import_node_path13.default.join(parent, "workspace-" + teamId);
-  if (candidate && import_node_path13.default.resolve(candidate) !== expected) throw new Error("Team workspace containment check failed");
-  let current = import_node_path13.default.parse(expected).root;
-  for (const part of expected.slice(current.length).split(import_node_path13.default.sep)) {
-    current = import_node_path13.default.join(current, part);
+  const parent = import_node_path17.default.dirname(import_node_path17.default.resolve(workspaceRoot));
+  const expected = import_node_path17.default.join(parent, "workspace-" + teamId);
+  if (candidate && import_node_path17.default.resolve(candidate) !== expected) throw new Error("Team workspace containment check failed");
+  let current = import_node_path17.default.parse(expected).root;
+  for (const part of expected.slice(current.length).split(import_node_path17.default.sep)) {
+    current = import_node_path17.default.join(current, part);
     try {
-      const stat2 = await import_promises10.default.lstat(current);
+      const stat2 = await import_promises15.default.lstat(current);
       if (stat2.isSymbolicLink() || !stat2.isDirectory()) throw new Error("Unsafe team workspace path: " + current);
     } catch (error) {
       if (error.code === "ENOENT") return { workspaceDir: expected, exists: false };
@@ -9873,12 +10903,12 @@ async function validateRemovalWorkspace(workspaceRoot, teamId, candidate) {
   return { workspaceDir: expected, exists: true };
 }
 async function loadRemovalCronProvenance(teamDir) {
-  const mapping = import_node_path13.default.join(teamDir, "notes", "cron-jobs.json");
+  const mapping = import_node_path17.default.join(teamDir, "notes", "cron-jobs.json");
   try {
-    for (const target of [import_node_path13.default.join(teamDir, "notes"), mapping]) {
-      if ((await import_promises10.default.lstat(target)).isSymbolicLink()) throw new Error("Symlink cron provenance is unsafe");
+    for (const target of [import_node_path17.default.join(teamDir, "notes"), mapping]) {
+      if ((await import_promises15.default.lstat(target)).isSymbolicLink()) throw new Error("Symlink cron provenance is unsafe");
     }
-    const data = JSON.parse(await import_promises10.default.readFile(mapping, "utf8"));
+    const data = JSON.parse(await import_promises15.default.readFile(mapping, "utf8"));
     if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid cron provenance");
     const entries = data.entries;
     if (!entries || typeof entries !== "object" || Array.isArray(entries)) throw new Error("Invalid cron provenance entries");
@@ -9985,7 +11015,7 @@ async function buildRemoveTeamPlan(opts) {
   const plan = {
     teamId,
     workspaceDir,
-    workspaceRoot: import_node_path13.default.resolve(opts.workspaceRoot),
+    workspaceRoot: import_node_path17.default.resolve(opts.workspaceRoot),
     openclawConfigPath: opts.openclawConfigPath,
     cronJobsPath: opts.cronJobsPath,
     agentsToRemove,
@@ -10012,7 +11042,7 @@ async function executeRemoveTeamPlan(opts) {
   if (kept.length !== before) writeAgents(cfgObj, kept);
   const after = kept.length;
   if (kept.length !== before && opts.persistConfig) await opts.persistConfig(cfgObj);
-  if (workspaceExists) await import_promises10.default.rm(plan.workspaceDir, { recursive: true, force: true });
+  if (workspaceExists) await import_promises15.default.rm(plan.workspaceDir, { recursive: true, force: true });
   const exactIds = new Set(plan.cronJobsExact.map((j) => j.id));
   const ambiguousIds = new Set(plan.cronJobsAmbiguous.map((j) => j.id));
   const removeIds = /* @__PURE__ */ new Set([...exactIds]);
@@ -10035,13 +11065,13 @@ async function executeRemoveTeamPlan(opts) {
 }
 
 // src/lib/recipe-id.ts
-var import_node_path14 = __toESM(require("node:path"));
+var import_node_path18 = __toESM(require("node:path"));
 init_fs_utils();
 async function pickRecipeId(opts) {
   const { baseId, recipesDir, overwriteRecipe, autoIncrement, isTaken, getSuggestions, getConflictError } = opts;
   if (!await isTaken(baseId)) return baseId;
   if (overwriteRecipe) {
-    const basePath = import_node_path14.default.join(recipesDir, `${baseId}.md`);
+    const basePath = import_node_path18.default.join(recipesDir, `${baseId}.md`);
     if (!await fileExists(basePath) && opts.overwriteRecipeError) {
       throw new Error(opts.overwriteRecipeError(baseId));
     }
@@ -10061,7 +11091,7 @@ async function pickRecipeId(opts) {
 }
 
 // src/lib/scaffold-utils.ts
-var import_node_path15 = __toESM(require("node:path"));
+var import_node_path19 = __toESM(require("node:path"));
 var import_yaml2 = __toESM(require_dist());
 init_config();
 init_fs_utils();
@@ -10077,7 +11107,7 @@ async function validateRecipeAndSkills(api, recipeId, expectedKind) {
   }
   const cfg = getRecipesConfig(api.config);
   const workspaceRoot = resolveWorkspaceRoot(api);
-  const installDir = import_node_path15.default.join(workspaceRoot, cfg.workspaceSkillsDir);
+  const installDir = import_node_path19.default.join(workspaceRoot, cfg.workspaceSkillsDir);
   const missing = await detectMissingSkills(installDir, recipe.requiredSkills ?? []);
   if (missing.length) {
     return {
@@ -10098,11 +11128,11 @@ async function writeWorkspaceRecipeFile(loaded, recipesDir, workspaceRecipeId, o
   const nextMd = `---
 ${import_yaml2.default.stringify(fm)}---
 ${parsed.body}`;
-  const recipeFilePath = import_node_path15.default.join(recipesDir, `${workspaceRecipeId}.md`);
+  const recipeFilePath = import_node_path19.default.join(recipesDir, `${workspaceRecipeId}.md`);
   await writeFileSafely(recipeFilePath, nextMd, overwriteRecipe ? "overwrite" : "createOnly");
 }
 async function recipeIdTakenForAgent(api, recipesDir, id) {
-  const filePath = import_node_path15.default.join(recipesDir, `${id}.md`);
+  const filePath = import_node_path19.default.join(recipesDir, `${id}.md`);
   if (await fileExists(filePath)) return true;
   try {
     await loadRecipeById(api, id);
@@ -10112,12 +11142,12 @@ async function recipeIdTakenForAgent(api, recipesDir, id) {
   }
 }
 async function recipeIdTakenForTeam(recipesDir, id) {
-  return fileExists(import_node_path15.default.join(recipesDir, `${id}.md`));
+  return fileExists(import_node_path19.default.join(recipesDir, `${id}.md`));
 }
 
 // src/handlers/scaffold.ts
 init_config();
-var import_node_path17 = __toESM(require("node:path"));
+var import_node_path21 = __toESM(require("node:path"));
 init_fs_utils();
 
 // src/lib/template.ts
@@ -10129,10 +11159,10 @@ function renderTemplate(raw, vars) {
 }
 
 // src/handlers/cron.ts
-var import_node_path16 = __toESM(require("node:path"));
+var import_node_path20 = __toESM(require("node:path"));
 
 // src/lib/cron-utils.ts
-var import_node_crypto = __toESM(require("node:crypto"));
+var import_node_crypto4 = __toESM(require("node:crypto"));
 async function loadCronMappingState(statePath) {
   const existing = await readJsonFile(statePath);
   if (existing && existing.version === 1 && existing.entries && typeof existing.entries === "object") return existing;
@@ -10143,7 +11173,7 @@ function cronKey(scope, cronJobId) {
 }
 function hashSpec(spec) {
   const json = stableStringify(spec);
-  return import_node_crypto.default.createHash("sha256").update(json, "utf8").digest("hex");
+  return import_node_crypto4.default.createHash("sha256").update(json, "utf8").digest("hex");
 }
 
 // src/handlers/cron.ts
@@ -10443,7 +11473,7 @@ async function reconcileDesiredCronJobs(opts) {
   };
   for (const j of opts.desired) {
     await reconcileOneCronJob(ctx, j, opts.userOptIn, opts.enableInstalled);
-    await writeJsonFile(import_node_path16.default.join(opts.scope.stateDir, "notes", "cron-jobs.json"), opts.state);
+    await writeJsonFile(import_node_path20.default.join(opts.scope.stateDir, "notes", "cron-jobs.json"), opts.state);
   }
 }
 async function reconcileRecipeCronJobs(opts) {
@@ -10451,7 +11481,7 @@ async function reconcileRecipeCronJobs(opts) {
   if (!desired.length) return { ok: true, changed: false, note: "no-cron-jobs" };
   const optIn = await resolveCronUserOptIn(opts.cronInstallation, opts.scope.recipeId, desired.length);
   if ("return" in optIn) return optIn.return;
-  const statePath = import_node_path16.default.join(opts.scope.stateDir, "notes", "cron-jobs.json");
+  const statePath = import_node_path20.default.join(opts.scope.stateDir, "notes", "cron-jobs.json");
   const state = await loadCronMappingState(statePath);
   const hasAnyInstalled = desired.some((j) => Boolean(state.entries[cronKey(opts.scope, j.id)]?.installedCronId));
   let list = { jobs: [] };
@@ -10544,7 +11574,7 @@ async function scaffoldAgentFromRecipe(api, recipe, opts) {
     const raw = templates[f.template];
     if (typeof raw !== "string") throw new Error(`Missing template: ${String(f.template)}`);
     const rendered = renderTemplate(raw, vars);
-    const target = import_node_path17.default.join(opts.filesRootDir, f.path);
+    const target = import_node_path21.default.join(opts.filesRootDir, f.path);
     const mode = opts.update ? f.mode ?? "overwrite" : f.mode ?? "createOnly";
     const r = await writeFileSafely(target, rendered, mode);
     fileResults.push({ path: target, wrote: r.wrote, reason: r.reason });
@@ -10577,8 +11607,8 @@ async function handleScaffold(api, options) {
   const { loaded, recipe, cfg, workspaceRoot } = validation;
   const agentId = String(options.agentId);
   const baseWorkspace = api.config.agents?.defaults?.workspace ?? "~/.openclaw/workspace";
-  const resolvedWorkspaceRoot = import_node_path17.default.resolve(baseWorkspace, "..", `workspace-${agentId}`);
-  const recipesDir = import_node_path17.default.join(workspaceRoot, cfg.workspaceRecipesDir);
+  const resolvedWorkspaceRoot = import_node_path21.default.resolve(baseWorkspace, "..", `workspace-${agentId}`);
+  const recipesDir = import_node_path21.default.join(workspaceRoot, cfg.workspaceRecipesDir);
   await ensureDir(recipesDir);
   const overwriteRecipe = !!options.overwriteRecipe;
   const autoIncrement = !!options.autoIncrement;
@@ -10654,22 +11684,22 @@ function lintRecipe(recipe) {
 // src/handlers/team.ts
 async function ensureTeamDirectoryStructure(teamDir, sharedContextDir, notesDir, workDir) {
   await Promise.all([
-    ensureDir(import_node_path18.default.join(teamDir, "shared")),
+    ensureDir(import_node_path22.default.join(teamDir, "shared")),
     ensureDir(sharedContextDir),
-    ensureDir(import_node_path18.default.join(sharedContextDir, "agent-outputs")),
-    ensureDir(import_node_path18.default.join(sharedContextDir, "feedback")),
-    ensureDir(import_node_path18.default.join(sharedContextDir, "kpis")),
-    ensureDir(import_node_path18.default.join(sharedContextDir, "calendar")),
-    ensureDir(import_node_path18.default.join(sharedContextDir, "memory")),
-    ensureDir(import_node_path18.default.join(teamDir, "inbox")),
-    ensureDir(import_node_path18.default.join(teamDir, "outbox")),
+    ensureDir(import_node_path22.default.join(sharedContextDir, "agent-outputs")),
+    ensureDir(import_node_path22.default.join(sharedContextDir, "feedback")),
+    ensureDir(import_node_path22.default.join(sharedContextDir, "kpis")),
+    ensureDir(import_node_path22.default.join(sharedContextDir, "calendar")),
+    ensureDir(import_node_path22.default.join(sharedContextDir, "memory")),
+    ensureDir(import_node_path22.default.join(teamDir, "inbox")),
+    ensureDir(import_node_path22.default.join(teamDir, "outbox")),
     ensureDir(notesDir),
     ensureDir(workDir),
-    ensureDir(import_node_path18.default.join(workDir, "backlog")),
-    ensureDir(import_node_path18.default.join(workDir, "in-progress")),
-    ensureDir(import_node_path18.default.join(workDir, "testing")),
-    ensureDir(import_node_path18.default.join(workDir, "done")),
-    ensureDir(import_node_path18.default.join(workDir, "assignments"))
+    ensureDir(import_node_path22.default.join(workDir, "backlog")),
+    ensureDir(import_node_path22.default.join(workDir, "in-progress")),
+    ensureDir(import_node_path22.default.join(workDir, "testing")),
+    ensureDir(import_node_path22.default.join(workDir, "done")),
+    ensureDir(import_node_path22.default.join(workDir, "assignments"))
   ]);
 }
 async function writeTeamBootstrapFiles(opts) {
@@ -10677,7 +11707,7 @@ async function writeTeamBootstrapFiles(opts) {
   const mode = overwrite ? "overwrite" : "createOnly";
   await ensureDir(goalsDir);
   await writeFileSafely(
-    import_node_path18.default.join(sharedContextDir, "priorities.md"),
+    import_node_path22.default.join(sharedContextDir, "priorities.md"),
     `# Priorities \u2014 ${teamId}
 
 - (empty)
@@ -10688,11 +11718,11 @@ async function writeTeamBootstrapFiles(opts) {
 `,
     mode
   );
-  await ensureDir(import_node_path18.default.join(sharedContextDir, "memory"));
-  await writeFileSafely(import_node_path18.default.join(sharedContextDir, "memory", "team.jsonl"), "", mode);
-  await writeFileSafely(import_node_path18.default.join(sharedContextDir, "memory", "pinned.jsonl"), "", mode);
+  await ensureDir(import_node_path22.default.join(sharedContextDir, "memory"));
+  await writeFileSafely(import_node_path22.default.join(sharedContextDir, "memory", "team.jsonl"), "", mode);
+  await writeFileSafely(import_node_path22.default.join(sharedContextDir, "memory", "pinned.jsonl"), "", mode);
   await writeFileSafely(
-    import_node_path18.default.join(sharedContextDir, "DECISIONS.md"),
+    import_node_path22.default.join(sharedContextDir, "DECISIONS.md"),
     `# Decisions \u2014 ${teamId}
 
 Append-only dated bullets.
@@ -10702,7 +11732,7 @@ Append-only dated bullets.
     mode
   );
   await writeFileSafely(
-    import_node_path18.default.join(sharedContextDir, "GLOSSARY.md"),
+    import_node_path22.default.join(sharedContextDir, "GLOSSARY.md"),
     `# Glossary \u2014 ${teamId}
 
 Terms, conventions, acronyms.
@@ -10711,16 +11741,16 @@ Terms, conventions, acronyms.
 `,
     mode
   );
-  await writeFileSafely(import_node_path18.default.join(notesDir, "plan.md"), `# Plan \u2014 ${teamId}
+  await writeFileSafely(import_node_path22.default.join(notesDir, "plan.md"), `# Plan \u2014 ${teamId}
 
 - (empty)
 `, mode);
-  await writeFileSafely(import_node_path18.default.join(notesDir, "status.md"), `# Status \u2014 ${teamId}
+  await writeFileSafely(import_node_path22.default.join(notesDir, "status.md"), `# Status \u2014 ${teamId}
 
 - (empty)
 `, mode);
   await writeFileSafely(
-    import_node_path18.default.join(notesDir, "memory-policy.md"),
+    import_node_path22.default.join(notesDir, "memory-policy.md"),
     `# Memory Policy \u2014 ${teamId}
 
 This workspace is file-first.
@@ -10742,7 +11772,7 @@ This workspace is file-first.
     mode
   );
   await writeFileSafely(
-    import_node_path18.default.join(teamDir, "HEARTBEAT.md"),
+    import_node_path22.default.join(teamDir, "HEARTBEAT.md"),
     `# HEARTBEAT \u2014 ${teamId}
 
 Keep this file small. It is loaded frequently.
@@ -10757,9 +11787,9 @@ Default behavior: **quiet**. If there is nothing to report, do nothing.
 `,
     mode
   );
-  await ensureDir(import_node_path18.default.join(sharedContextDir, "agent-outputs"));
+  await ensureDir(import_node_path22.default.join(sharedContextDir, "agent-outputs"));
   await writeFileSafely(
-    import_node_path18.default.join(sharedContextDir, "agent-outputs", "README.md"),
+    import_node_path22.default.join(sharedContextDir, "agent-outputs", "README.md"),
     `# Agent outputs \u2014 ${teamId}
 
 Drop append-only artifacts/logs here.
@@ -10771,7 +11801,7 @@ Recommended:
     mode
   );
   await writeFileSafely(
-    import_node_path18.default.join(notesDir, "GOALS.md"),
+    import_node_path22.default.join(notesDir, "GOALS.md"),
     `# Goals \u2014 ${teamId}
 
 This folder is the canonical home for goals.
@@ -10786,7 +11816,7 @@ This folder is the canonical home for goals.
     mode
   );
   await writeFileSafely(
-    import_node_path18.default.join(goalsDir, "README.md"),
+    import_node_path22.default.join(goalsDir, "README.md"),
     `# Goals folder \u2014 ${teamId}
 
 Create one markdown file per goal in this directory.
@@ -10801,7 +11831,7 @@ Link goals from:
   );
   if (qaChecklist) {
     await writeFileSafely(
-      import_node_path18.default.join(notesDir, "QA_CHECKLIST.md"),
+      import_node_path22.default.join(notesDir, "QA_CHECKLIST.md"),
       `# QA Checklist \u2014 ${teamId}
 
 Use this when verifying a ticket before moving it from work/testing/ \u2192 work/done/.
@@ -10881,7 +11911,7 @@ Status: queued
 `;
   const ticketsTemplate = recipe?.templates?.["tickets"];
   const ticketsMd = typeof ticketsTemplate === "string" ? renderTemplate(ticketsTemplate, { teamId, teamDir }) : defaultTicketsMd;
-  await writeFileSafely(import_node_path18.default.join(teamDir, "TICKETS.md"), ticketsMd, mode);
+  await writeFileSafely(import_node_path22.default.join(teamDir, "TICKETS.md"), ticketsMd, mode);
 }
 async function writeTeamLevelRecipeFiles(opts) {
   const { recipe, teamId, teamDir, overwrite } = opts;
@@ -10900,7 +11930,7 @@ async function writeTeamLevelRecipeFiles(opts) {
     const templateContent = templates[templateKey];
     if (typeof templateContent !== "string") continue;
     const rendered = renderTemplate(templateContent, vars);
-    const target = import_node_path18.default.join(teamDir, filePath);
+    const target = import_node_path22.default.join(teamDir, filePath);
     await writeFileSafely(target, rendered, mode);
   }
 }
@@ -10908,7 +11938,7 @@ async function writeTeamMetadataAndConfig(opts) {
   const { api, teamId, teamDir, recipe, results, applyConfig, overwrite } = opts;
   const mode = overwrite ? "overwrite" : "createOnly";
   await writeFileSafely(
-    import_node_path18.default.join(teamDir, "TEAM.md"),
+    import_node_path22.default.join(teamDir, "TEAM.md"),
     `# ${teamId}
 
 Shared workspace for this agent team.
@@ -10923,7 +11953,7 @@ Shared workspace for this agent team.
 `,
     mode
   );
-  await writeJsonFile(import_node_path18.default.join(teamDir, "team.json"), {
+  await writeJsonFile(import_node_path22.default.join(teamDir, "team.json"), {
     teamId,
     recipeId: recipe.id,
     recipeName: recipe.name ?? "",
@@ -10962,7 +11992,7 @@ async function scaffoldTeamAgents(api, recipe, teamId, teamDir, rolesDir, overwr
       files: roleFiles,
       tools: a.tools ?? recipe.tools
     };
-    const roleDir = import_node_path18.default.join(rolesDir, role);
+    const roleDir = import_node_path22.default.join(rolesDir, role);
     const r = await scaffoldAgentFromRecipe(api, scopedRecipe, {
       agentId,
       agentName,
@@ -10976,9 +12006,9 @@ async function scaffoldTeamAgents(api, recipe, teamId, teamDir, rolesDir, overwr
     {
       const mode = overwrite ? "overwrite" : "createOnly";
       const yyyyMmDd = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-      await ensureDir(import_node_path18.default.join(roleDir, "memory"));
+      await ensureDir(import_node_path22.default.join(roleDir, "memory"));
       await writeFileSafely(
-        import_node_path18.default.join(roleDir, "MEMORY.md"),
+        import_node_path22.default.join(roleDir, "MEMORY.md"),
         `# MEMORY \u2014 ${teamId} (${role})
 
 Curated long-term memory for this role.
@@ -10988,16 +12018,16 @@ Curated long-term memory for this role.
         mode
       );
       await writeFileSafely(
-        import_node_path18.default.join(roleDir, "memory", `${yyyyMmDd}.md`),
+        import_node_path22.default.join(roleDir, "memory", `${yyyyMmDd}.md`),
         `# ${yyyyMmDd} \u2014 ${teamId} (${role})
 
 - (empty)
 `,
         mode
       );
-      await ensureDir(import_node_path18.default.join(roleDir, "agent-outputs"));
+      await ensureDir(import_node_path22.default.join(roleDir, "agent-outputs"));
       await writeFileSafely(
-        import_node_path18.default.join(roleDir, "agent-outputs", "README.md"),
+        import_node_path22.default.join(roleDir, "agent-outputs", "README.md"),
         `# Agent outputs \u2014 ${teamId} (${role})
 
 Append-only artifacts/logs produced by this role.
@@ -11021,7 +12051,7 @@ Keep this file small. It is loaded frequently.
 - [ ] Append any material updates to \`notes/status.md\` (append-only)
 - [ ] If nothing changed, stay quiet (no message)
 `;
-      await writeFileSafely(import_node_path18.default.join(roleDir, "HEARTBEAT.md"), hb, mode);
+      await writeFileSafely(import_node_path22.default.join(roleDir, "HEARTBEAT.md"), hb, mode);
     }
     results.push({ role, agentId, ...r });
   }
@@ -11088,9 +12118,9 @@ async function handleScaffoldTeam(api, options) {
     else console.warn(`[recipes] ${issue.code}: ${issue.message}`);
   }
   const teamId = String(options.teamId);
-  const teamDir = import_node_path18.default.resolve(baseWorkspace, "..", `workspace-${teamId}`);
+  const teamDir = import_node_path22.default.resolve(baseWorkspace, "..", `workspace-${teamId}`);
   await ensureDir(teamDir);
-  const recipesDir = import_node_path18.default.join(baseWorkspace, cfg.workspaceRecipesDir);
+  const recipesDir = import_node_path22.default.join(baseWorkspace, cfg.workspaceRecipesDir);
   await ensureDir(recipesDir);
   const overwriteRecipe = !!options.overwriteRecipe;
   const autoIncrement = !!options.autoIncrement;
@@ -11109,12 +12139,12 @@ async function handleScaffoldTeam(api, options) {
     getConflictError: (id, suggestions) => `Workspace recipe already exists: recipes/${id}.md. Choose --recipe-id (e.g. ${suggestions.join(", ")}) or --auto-increment or --overwrite-recipe.`
   });
   await writeWorkspaceRecipeFile(loaded, recipesDir, workspaceRecipeId, overwriteRecipe);
-  const rolesDir = import_node_path18.default.join(teamDir, "roles");
-  const notesDir = import_node_path18.default.join(teamDir, "notes");
-  const workDir = import_node_path18.default.join(teamDir, "work");
+  const rolesDir = import_node_path22.default.join(teamDir, "roles");
+  const notesDir = import_node_path22.default.join(teamDir, "notes");
+  const workDir = import_node_path22.default.join(teamDir, "work");
   const overwrite = !!options.overwrite;
-  const sharedContextDir = import_node_path18.default.join(teamDir, "shared-context");
-  const goalsDir = import_node_path18.default.join(notesDir, "goals");
+  const sharedContextDir = import_node_path22.default.join(teamDir, "shared-context");
+  const goalsDir = import_node_path22.default.join(notesDir, "goals");
   const qaChecklist = Boolean(recipe.qaChecklist ?? false) || (recipe.agents ?? []).some((a) => String(a.role ?? "").toLowerCase() === "test");
   await ensureTeamDirectoryStructure(teamDir, sharedContextDir, notesDir, workDir);
   await writeTeamBootstrapFiles({
@@ -11163,10 +12193,10 @@ async function handleMigrateTeamPlan(api, options) {
   const mode = String(options.mode ?? "move");
   if (mode !== "move" && mode !== "copy") throw new Error("--mode must be move|copy");
   const baseWorkspace = resolveWorkspaceRoot(api);
-  const legacyTeamDir = import_node_path18.default.resolve(baseWorkspace, "teams", teamId);
-  const legacyAgentsDir = import_node_path18.default.resolve(baseWorkspace, "agents");
-  const destTeamDir = import_node_path18.default.resolve(baseWorkspace, "..", `workspace-${teamId}`);
-  const destRolesDir = import_node_path18.default.join(destTeamDir, "roles");
+  const legacyTeamDir = import_node_path22.default.resolve(baseWorkspace, "teams", teamId);
+  const legacyAgentsDir = import_node_path22.default.resolve(baseWorkspace, "agents");
+  const destTeamDir = import_node_path22.default.resolve(baseWorkspace, "..", `workspace-${teamId}`);
+  const destRolesDir = import_node_path22.default.join(destTeamDir, "roles");
   const exists = async (p) => fileExists(p);
   const plan = {
     teamId,
@@ -11184,13 +12214,13 @@ async function handleMigrateTeamPlan(api, options) {
   const legacyAgentsExist = await exists(legacyAgentsDir);
   let legacyAgentFolders = [];
   if (legacyAgentsExist) {
-    legacyAgentFolders = (await import_promises11.default.readdir(legacyAgentsDir)).filter((x) => x.startsWith(`${teamId}-`));
+    legacyAgentFolders = (await import_promises16.default.readdir(legacyAgentsDir)).filter((x) => x.startsWith(`${teamId}-`));
   }
   for (const folder of legacyAgentFolders) {
     const agentId = folder;
     const role = folder.slice((teamId + "-").length);
-    const from = import_node_path18.default.join(legacyAgentsDir, folder);
-    const to = import_node_path18.default.join(destRolesDir, role);
+    const from = import_node_path22.default.join(legacyAgentsDir, folder);
+    const to = import_node_path22.default.join(destRolesDir, role);
     plan.agentIds.push(agentId);
     plan.steps.push({ kind: "roleDir", agentId, role, from, to });
   }
@@ -11199,27 +12229,27 @@ async function handleMigrateTeamPlan(api, options) {
 async function executeMigrateTeamPlan(api, plan) {
   const copyDirRecursive = async (src, dst) => {
     await ensureDir(dst);
-    const entries = await import_promises11.default.readdir(src, { withFileTypes: true });
+    const entries = await import_promises16.default.readdir(src, { withFileTypes: true });
     for (const ent of entries) {
-      const s = import_node_path18.default.join(src, ent.name);
-      const d = import_node_path18.default.join(dst, ent.name);
+      const s = import_node_path22.default.join(src, ent.name);
+      const d = import_node_path22.default.join(dst, ent.name);
       if (ent.isDirectory()) await copyDirRecursive(s, d);
       else if (ent.isSymbolicLink()) {
-        const link = await import_promises11.default.readlink(s);
-        await import_promises11.default.symlink(link, d);
+        const link = await import_promises16.default.readlink(s);
+        await import_promises16.default.symlink(link, d);
       } else {
-        await ensureDir(import_node_path18.default.dirname(d));
-        await import_promises11.default.copyFile(s, d);
+        await ensureDir(import_node_path22.default.dirname(d));
+        await import_promises16.default.copyFile(s, d);
       }
     }
   };
   const removeDirRecursive = async (p) => {
-    await import_promises11.default.rm(p, { recursive: true, force: true });
+    await import_promises16.default.rm(p, { recursive: true, force: true });
   };
   const moveDir = async (src, dst) => {
-    await ensureDir(import_node_path18.default.dirname(dst));
+    await ensureDir(import_node_path22.default.dirname(dst));
     try {
-      await import_promises11.default.rename(src, dst);
+      await import_promises16.default.rename(src, dst);
     } catch {
       await copyDirRecursive(src, dst);
       await removeDirRecursive(src);
@@ -11293,8 +12323,8 @@ async function handleRemoveTeam(api, options) {
 }
 
 // src/handlers/team-add-role.ts
-var import_node_path19 = __toESM(require("node:path"));
-var import_promises12 = __toESM(require("node:fs/promises"));
+var import_node_path23 = __toESM(require("node:path"));
+var import_promises17 = __toESM(require("node:fs/promises"));
 init_fs_utils();
 async function handleAddRoleToTeam(api, options) {
   const teamId = String(options.teamId);
@@ -11309,15 +12339,15 @@ async function handleAddRoleToTeam(api, options) {
   }
   const { recipe, cfg } = validation;
   const workspaceRoot = resolveWorkspaceRoot(api);
-  const teamDir = import_node_path19.default.resolve(workspaceRoot, "..", `workspace-${teamId}`);
+  const teamDir = import_node_path23.default.resolve(workspaceRoot, "..", `workspace-${teamId}`);
   try {
-    const st = await import_promises12.default.stat(teamDir);
+    const st = await import_promises17.default.stat(teamDir);
     if (!st.isDirectory()) throw new Error("not a directory");
   } catch {
     throw new Error(`Team workspace not found: ${teamDir}. Scaffold the team first (openclaw recipes scaffold-team ...)`);
   }
-  const rolesDir = import_node_path19.default.join(teamDir, "roles");
-  const roleDir = import_node_path19.default.join(rolesDir, role);
+  const rolesDir = import_node_path23.default.join(teamDir, "roles");
+  const roleDir = import_node_path23.default.join(rolesDir, role);
   await ensureDir(roleDir);
   const agentId = String(options.agentId ?? `${teamId}-${role}`);
   const scaffold = await scaffoldAgentFromRecipe(api, recipe, {
@@ -11358,327 +12388,31 @@ async function handleAddRoleToTeam(api, options) {
   };
 }
 
-// src/lib/workflows/workflow-runner.ts
-var import_promises21 = __toESM(require("node:fs/promises"));
-var import_node_path27 = __toESM(require("node:path"));
-var import_node_crypto5 = __toESM(require("node:crypto"));
+// src/lib/workflows/workflow-graph-guard.ts
+function withGraphWorkflowAdmission(root, fn) {
+  return withWorkflowBoardTransaction(root, async () => {
+    if (await ticketDispatchPolicy(root)) throw new Error("Role-pull ticket dispatch: graph execution and admission are disabled for this team");
+    return fn();
+  });
+}
 
-// src/lib/workflows/workflow-queue.ts
-var import_promises13 = __toESM(require("node:fs/promises"));
-var import_node_path20 = __toESM(require("node:path"));
-var import_node_crypto2 = __toESM(require("node:crypto"));
-async function ensureDir2(p) {
-  await import_promises13.default.mkdir(p, { recursive: true });
-}
-async function fileExists2(p) {
-  try {
-    await import_promises13.default.stat(p);
-    return true;
-  } catch {
-    return false;
-  }
-}
-function queueDir(teamDir) {
-  return import_node_path20.default.join(teamDir, "shared-context", "workflow-queues");
-}
-function claimsDir(teamDir) {
-  return import_node_path20.default.join(queueDir(teamDir), "claims");
-}
-function claimPathFor(teamDir, agentId, taskId) {
-  return import_node_path20.default.join(claimsDir(teamDir), `${agentId}.${taskId}.json`);
-}
-async function loadClaim(teamDir, agentId, taskId) {
-  const p = claimPathFor(teamDir, agentId, taskId);
-  try {
-    const raw = await import_promises13.default.readFile(p, "utf8");
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-function isExpiredClaim(claim, fallbackLeaseSeconds) {
-  if (!claim) return false;
-  const effectiveLease = typeof claim.leaseSeconds === "number" ? claim.leaseSeconds : fallbackLeaseSeconds;
-  const claimedAtMs = claim.claimedAt ? Date.parse(String(claim.claimedAt)) : NaN;
-  return typeof effectiveLease === "number" && Number.isFinite(claimedAtMs) && Date.now() - claimedAtMs > effectiveLease * 1e3;
-}
-async function releaseTaskClaim(teamDir, agentId, taskId) {
-  try {
-    await import_promises13.default.unlink(claimPathFor(teamDir, agentId, taskId));
-  } catch {
-  }
-}
-function queuePathFor(teamDir, agentId) {
-  return import_node_path20.default.join(queueDir(teamDir), `${agentId}.jsonl`);
-}
-function statePathFor(teamDir, agentId) {
-  return import_node_path20.default.join(queueDir(teamDir), `${agentId}.state.json`);
-}
-async function enqueueTask(teamDir, agentId, task2) {
-  await ensureDir2(queueDir(teamDir));
-  const entry = {
-    id: import_node_crypto2.default.randomBytes(8).toString("hex"),
-    ts: (/* @__PURE__ */ new Date()).toISOString(),
-    ...task2
-  };
-  const p = queuePathFor(teamDir, agentId);
-  const st = await loadState(teamDir, agentId);
-  let fileSize = 0;
-  try {
-    fileSize = (await import_promises13.default.stat(p)).size;
-  } catch {
-  }
-  if (st.offsetBytes > 0 && st.offsetBytes >= fileSize) {
-    await writeState(teamDir, agentId, { offsetBytes: 0, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-  }
-  await import_promises13.default.appendFile(p, JSON.stringify(entry) + "\n", "utf8");
-  return { ok: true, path: p, task: entry };
-}
-async function hasPendingTaskFor(teamDir, agentId, match) {
-  const qPath = queuePathFor(teamDir, agentId);
-  if (!await fileExists2(qPath)) return false;
-  const st = await loadState(teamDir, agentId);
-  let raw;
-  try {
-    raw = await import_promises13.default.readFile(qPath, "utf8");
-  } catch {
-    return false;
-  }
-  const tail = raw.slice(st.offsetBytes);
-  for (const line of tail.split("\n")) {
-    if (!line.trim()) continue;
-    try {
-      const t = JSON.parse(line);
-      if (t && t.runId === match.runId && t.nodeId === match.nodeId) return true;
-    } catch {
-      continue;
-    }
-  }
-  return false;
-}
-async function loadState(teamDir, agentId) {
-  const p = statePathFor(teamDir, agentId);
-  if (!await fileExists2(p)) return { offsetBytes: 0, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-  try {
-    const raw = await import_promises13.default.readFile(p, "utf8");
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed.offsetBytes !== "number") throw new Error("invalid");
-    return parsed;
-  } catch {
-    return { offsetBytes: 0, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-  }
-}
-async function writeState(teamDir, agentId, st) {
-  await ensureDir2(queueDir(teamDir));
-  const p = statePathFor(teamDir, agentId);
-  await import_promises13.default.writeFile(p, JSON.stringify(st, null, 2), "utf8");
-}
-async function dequeueNextTask(teamDir, agentId, opts) {
-  const qPath = queuePathFor(teamDir, agentId);
-  if (!await fileExists2(qPath)) {
-    return { ok: true, task: null, message: "Queue file not present." };
-  }
-  let st = await loadState(teamDir, agentId);
-  const workerId = String(opts?.workerId ?? `worker:${process.pid}`);
-  const leaseSeconds = typeof opts?.leaseSeconds === "number" ? opts.leaseSeconds : void 0;
-  async function tryClaimTask(t, startOffsetBytes, endOffsetBytes, advanceState) {
-    await ensureDir2(claimsDir(teamDir));
-    const claimPath = claimPathFor(teamDir, agentId, t.id);
-    async function writeClaim(overwrite) {
-      const claim = {
-        taskId: t.id,
-        agentId,
-        workerId,
-        claimedAt: (/* @__PURE__ */ new Date()).toISOString(),
-        leaseSeconds
-      };
-      await import_promises13.default.writeFile(claimPath, JSON.stringify(claim, null, 2), { encoding: "utf8", flag: overwrite ? "w" : "wx" });
-    }
-    try {
-      await writeClaim(false);
-    } catch {
-      const existing = await loadClaim(teamDir, agentId, t.id);
-      if (String(existing?.workerId ?? "") !== workerId) {
-        if (!isExpiredClaim(existing, leaseSeconds)) {
-          if (advanceState) {
-            await writeState(teamDir, agentId, { offsetBytes: endOffsetBytes, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-          }
-          return null;
-        }
-        await writeClaim(true);
-      }
-    }
-    if (advanceState) {
-      await writeState(teamDir, agentId, { offsetBytes: endOffsetBytes, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-    }
-    return {
-      ok: true,
-      task: { task: t, startOffsetBytes, endOffsetBytes }
-    };
-  }
-  const fh = await import_promises13.default.open(qPath, "r");
-  try {
-    const stat2 = await fh.stat();
-    if (st.offsetBytes > stat2.size) {
-      st = { offsetBytes: 0, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      await writeState(teamDir, agentId, st);
-    }
-    if (st.offsetBytes < stat2.size) {
-      const toRead = Math.min(stat2.size - st.offsetBytes, 256 * 1024);
-      const buf = Buffer.alloc(toRead);
-      const { bytesRead } = await fh.read(buf, 0, toRead, st.offsetBytes);
-      const chunk = buf.subarray(0, bytesRead).toString("utf8");
-      const lines = chunk.split("\n");
-      const fullLines = lines.slice(0, -1);
-      let cursor2 = st.offsetBytes;
-      for (const line of fullLines) {
-        const lineBytes = Buffer.byteLength(line + "\n");
-        const startOffsetBytes = cursor2;
-        const endOffsetBytes = cursor2 + lineBytes;
-        cursor2 = endOffsetBytes;
-        if (!line.trim()) {
-          await writeState(teamDir, agentId, { offsetBytes: cursor2, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-          continue;
-        }
-        let t = null;
-        try {
-          t = JSON.parse(line);
-        } catch {
-          await writeState(teamDir, agentId, { offsetBytes: cursor2, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-          continue;
-        }
-        if (!t || !t.id || !t.runId || !t.nodeId) {
-          await writeState(teamDir, agentId, { offsetBytes: cursor2, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-          continue;
-        }
-        const claimed = await tryClaimTask(t, startOffsetBytes, endOffsetBytes, true);
-        if (claimed) return claimed;
-      }
-    }
-    const fullRaw = await import_promises13.default.readFile(qPath, "utf8");
-    let cursor = 0;
-    for (const line of fullRaw.split("\n")) {
-      const lineBytes = Buffer.byteLength(line + "\n");
-      const startOffsetBytes = cursor;
-      const endOffsetBytes = cursor + lineBytes;
-      cursor = endOffsetBytes;
-      if (!line.trim()) continue;
-      let t = null;
-      try {
-        t = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (!t || !t.id || !t.runId || !t.nodeId) continue;
-      const existing = await loadClaim(teamDir, agentId, t.id);
-      if (!existing) continue;
-      if (String(existing.workerId ?? "") !== workerId && !isExpiredClaim(existing, leaseSeconds)) continue;
-      const claimed = await tryClaimTask(t, startOffsetBytes, endOffsetBytes, false);
-      if (claimed) return claimed;
-    }
-    return { ok: true, task: null, message: "No new or recoverable tasks." };
-  } finally {
-    await fh.close();
-  }
-}
-async function compactQueue(teamDir, agentId, opts) {
-  const minWaste = typeof opts?.minWasteBytes === "number" ? opts.minWasteBytes : 4096;
-  const qPath = queuePathFor(teamDir, agentId);
-  if (!await fileExists2(qPath)) return { ok: true, compacted: false, reason: "no queue file" };
-  const st = await loadState(teamDir, agentId);
-  if (st.offsetBytes < minWaste) return { ok: true, compacted: false, reason: "below threshold" };
-  const raw = await import_promises13.default.readFile(qPath);
-  const remaining = raw.subarray(st.offsetBytes);
-  const tmpPath = qPath + ".compact.tmp";
-  await import_promises13.default.writeFile(tmpPath, remaining);
-  await import_promises13.default.rename(tmpPath, qPath);
-  await writeState(teamDir, agentId, { offsetBytes: 0, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-  try {
-    const claimsBase = claimsDir(teamDir);
-    if (await fileExists2(claimsBase)) {
-      const prefix = `${agentId}.`;
-      const files = (await import_promises13.default.readdir(claimsBase)).filter((f) => f.startsWith(prefix) && f.endsWith(".json"));
-      for (const f of files) {
-        try {
-          const claimRaw = await import_promises13.default.readFile(import_node_path20.default.join(claimsBase, f), "utf8");
-          const claim = JSON.parse(claimRaw);
-          if (isExpiredClaim(claim, 120)) {
-            await import_promises13.default.unlink(import_node_path20.default.join(claimsBase, f));
-          }
-        } catch {
-        }
-      }
-    }
-  } catch {
-  }
-  return { ok: true, compacted: true, removedBytes: st.offsetBytes, remainingBytes: remaining.length };
-}
-var TERMINAL_STATUSES = /* @__PURE__ */ new Set(["completed", "error", "canceled", "done", "failed"]);
-async function cleanupQueues(teamDir) {
-  const qDir = queueDir(teamDir);
-  const runsDir = import_node_path20.default.join(teamDir, "shared-context", "workflow-runs");
-  let files;
-  try {
-    files = (await import_promises13.default.readdir(qDir)).filter((f) => f.endsWith(".jsonl"));
-  } catch {
-    return { ok: true, queuesProcessed: 0, tasksRemoved: 0, tasksKept: 0 };
-  }
-  let totalRemoved = 0;
-  let totalKept = 0;
-  for (const file of files) {
-    const qPath = import_node_path20.default.join(qDir, file);
-    let raw;
-    try {
-      raw = await import_promises13.default.readFile(qPath, "utf8");
-    } catch {
-      continue;
-    }
-    const lines = raw.split("\n").filter((l) => l.trim());
-    if (!lines.length) continue;
-    const kept = [];
-    for (const line of lines) {
-      try {
-        const task2 = JSON.parse(line);
-        const runPath = import_node_path20.default.join(runsDir, task2.runId, "run.json");
-        let remove = false;
-        try {
-          const runRaw = await import_promises13.default.readFile(runPath, "utf8");
-          const run = JSON.parse(runRaw);
-          if (TERMINAL_STATUSES.has(run.status ?? "")) remove = true;
-        } catch {
-          remove = true;
-        }
-        if (remove) {
-          totalRemoved++;
-        } else {
-          kept.push(line);
-          totalKept++;
-        }
-      } catch {
-        totalRemoved++;
-      }
-    }
-    if (kept.length !== lines.length) {
-      await import_promises13.default.writeFile(qPath, kept.length ? kept.join("\n") + "\n" : "", "utf8");
-      const agentId = file.replace(/\.jsonl$/, "");
-      await writeState(teamDir, agentId, { offsetBytes: 0, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-    }
-  }
-  return { ok: true, queuesProcessed: files.length, tasksRemoved: totalRemoved, tasksKept: totalKept };
-}
+// src/lib/workflows/workflow-runner.ts
+var import_promises25 = __toESM(require("node:fs/promises"));
+var import_node_path30 = __toESM(require("node:path"));
+var import_node_crypto7 = __toESM(require("node:crypto"));
 
 // src/lib/workflows/workflow-runner-io.ts
-var import_promises14 = __toESM(require("node:fs/promises"));
+var import_promises18 = __toESM(require("node:fs/promises"));
 async function readTextFile(filePath) {
-  return import_promises14.default.readFile(filePath, "utf8");
+  return import_promises18.default.readFile(filePath, "utf8");
 }
 async function readJsonFile2(filePath) {
   return JSON.parse(await readTextFile(filePath));
 }
 
 // src/lib/workflows/workflow-utils.ts
-var import_promises15 = __toESM(require("node:fs/promises"));
-var import_node_path21 = __toESM(require("node:path"));
+var import_promises19 = __toESM(require("node:fs/promises"));
+var import_node_path24 = __toESM(require("node:path"));
 
 // src/lib/workflows/outbound-sanitize.ts
 function sanitizeOutboundPostText(input) {
@@ -11702,11 +12436,11 @@ function sanitizeOutboundPostText(input) {
 }
 
 // src/lib/workflows/workflow-utils.ts
-function isRecord2(v) {
+function isRecord3(v) {
   return !!v && typeof v == "object" && !Array.isArray(v);
 }
 function asRecord(v) {
-  return isRecord2(v) ? v : {};
+  return isRecord3(v) ? v : {};
 }
 function asString(v, fallback = "") {
   return typeof v === "string" ? v : v == null ? fallback : String(v);
@@ -11737,7 +12471,7 @@ function normalizeWorkflow(raw) {
       ...config["provider"] != null ? { provider: asString(config["provider"]) } : {},
       // Tool
       ...config["tool"] != null ? { tool: asString(config["tool"]) } : {},
-      ...isRecord2(config["args"]) ? { args: config["args"] } : {},
+      ...isRecord3(config["args"]) ? { args: config["args"] } : {},
       // Human approval
       ...config["approvalBindingId"] != null ? { approvalBindingId: asString(config["approvalBindingId"]) } : {}
     };
@@ -11774,24 +12508,24 @@ function assertLane(lane) {
   }
 }
 async function ensureDir3(p) {
-  await import_promises15.default.mkdir(p, { recursive: true });
+  await import_promises19.default.mkdir(p, { recursive: true });
 }
 async function fileExists3(p) {
   try {
-    await import_promises15.default.stat(p);
+    await import_promises19.default.stat(p);
     return true;
   } catch {
     return false;
   }
 }
 async function listTicketNumbers(teamDir) {
-  const workDir = import_node_path21.default.join(teamDir, "work");
+  const workDir = import_node_path24.default.join(teamDir, "work");
   const lanes = ["backlog", "in-progress", "testing", "done"];
   const nums = [];
   for (const lane of lanes) {
-    const laneDir2 = import_node_path21.default.join(workDir, lane);
+    const laneDir2 = import_node_path24.default.join(workDir, lane);
     if (!await fileExists3(laneDir2)) continue;
-    const files = await import_promises15.default.readdir(laneDir2);
+    const files = await import_promises19.default.readdir(laneDir2);
     for (const f of files) {
       const m = f.match(/^(\d{4})-/);
       if (m) nums.push(Number(m[1]));
@@ -11822,36 +12556,36 @@ var FILE_INCLUDE_MAX_BYTES_DEFAULT = 256 * 1024;
 async function expandFileIncludes(input, teamDir, opts = {}) {
   const text = String(input ?? "");
   const pattern = /\{\{\s*file:([^}]+?)\s*\}\}/g;
-  const matches = Array.from(text.matchAll(pattern));
-  if (!matches.length) return text;
+  const matches2 = Array.from(text.matchAll(pattern));
+  if (!matches2.length) return text;
   const maxBytes = opts.maxBytes ?? FILE_INCLUDE_MAX_BYTES_DEFAULT;
-  const teamDirResolvedRaw = import_node_path21.default.resolve(teamDir);
+  const teamDirResolvedRaw = import_node_path24.default.resolve(teamDir);
   let teamDirResolved = teamDirResolvedRaw;
   try {
-    teamDirResolved = await import_promises15.default.realpath(teamDirResolvedRaw);
+    teamDirResolved = await import_promises19.default.realpath(teamDirResolvedRaw);
   } catch {
   }
-  const teamDirPrefix = teamDirResolved + import_node_path21.default.sep;
+  const teamDirPrefix = teamDirResolved + import_node_path24.default.sep;
   const resolved = /* @__PURE__ */ new Map();
-  for (const m of matches) {
+  for (const m of matches2) {
     const rawPath = m[1].trim();
     if (resolved.has(rawPath)) continue;
-    if (!rawPath || import_node_path21.default.isAbsolute(rawPath) || rawPath.split("/").includes("..")) {
+    if (!rawPath || import_node_path24.default.isAbsolute(rawPath) || rawPath.split("/").includes("..")) {
       resolved.set(rawPath, `[[file-include rejected: unsafe path "${rawPath}"]]`);
       continue;
     }
-    const candidate = import_node_path21.default.resolve(teamDirResolved, rawPath);
+    const candidate = import_node_path24.default.resolve(teamDirResolved, rawPath);
     if (candidate !== teamDirResolved && !candidate.startsWith(teamDirPrefix)) {
       resolved.set(rawPath, `[[file-include rejected: outside team workspace "${rawPath}"]]`);
       continue;
     }
     try {
-      const real = await import_promises15.default.realpath(candidate);
+      const real = await import_promises19.default.realpath(candidate);
       if (real !== teamDirResolved && !real.startsWith(teamDirPrefix)) {
         resolved.set(rawPath, `[[file-include rejected: symlink escapes team workspace "${rawPath}"]]`);
         continue;
       }
-      const stat2 = await import_promises15.default.stat(real);
+      const stat2 = await import_promises19.default.stat(real);
       if (!stat2.isFile()) {
         resolved.set(rawPath, `[[file-include rejected: not a regular file "${rawPath}"]]`);
         continue;
@@ -11860,7 +12594,7 @@ async function expandFileIncludes(input, teamDir, opts = {}) {
         resolved.set(rawPath, `[[file-include rejected: "${rawPath}" size ${stat2.size}B exceeds ${maxBytes}B cap]]`);
         continue;
       }
-      const content = await import_promises15.default.readFile(real, "utf8");
+      const content = await import_promises19.default.readFile(real, "utf8");
       resolved.set(rawPath, content);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -11874,18 +12608,18 @@ function sanitizeDraftOnlyText(text) {
 }
 async function moveRunTicket(opts) {
   const { teamDir, ticketPath, toLane } = opts;
-  const workDir = import_node_path21.default.join(teamDir, "work");
-  const toDir = import_node_path21.default.join(workDir, toLane);
+  const workDir = import_node_path24.default.join(teamDir, "work");
+  const toDir = import_node_path24.default.join(workDir, toLane);
   await ensureDir3(toDir);
-  const file = import_node_path21.default.basename(ticketPath);
-  const dest = import_node_path21.default.join(toDir, file);
-  if (import_node_path21.default.resolve(ticketPath) !== import_node_path21.default.resolve(dest)) {
-    await import_promises15.default.rename(ticketPath, dest);
+  const file = import_node_path24.default.basename(ticketPath);
+  const dest = import_node_path24.default.join(toDir, file);
+  if (import_node_path24.default.resolve(ticketPath) !== import_node_path24.default.resolve(dest)) {
+    await import_promises19.default.rename(ticketPath, dest);
   }
   try {
     const md = await readTextFile(dest);
     const next = md.replace(/^Status: .*$/m, `Status: ${laneToStatus(toLane)}`);
-    if (next !== md) await import_promises15.default.writeFile(dest, next, "utf8");
+    if (next !== md) await import_promises19.default.writeFile(dest, next, "utf8");
   } catch {
   }
   return { ticketPath: dest };
@@ -11988,29 +12722,29 @@ async function appendRunLog(runLogPath, fn) {
     ...next0,
     updatedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
-  await import_promises15.default.writeFile(runLogPath, JSON.stringify(next, null, 2), "utf8");
+  await import_promises19.default.writeFile(runLogPath, JSON.stringify(next, null, 2), "utf8");
 }
 function nodeLabel(n) {
   return `${n.kind}:${n.id}${n.name ? ` (${n.name})` : ""}`;
 }
 function runFilePathFor(runsDir, runId) {
-  return import_node_path21.default.join(runsDir, runId, "run.json");
+  return import_node_path24.default.join(runsDir, runId, "run.json");
 }
 async function loadRunFile(teamDir, runsDir, runId) {
-  const runPath = runFilePathFor(runsDir, runId);
-  if (!await fileExists3(runPath)) throw new Error(`Run file not found: ${import_node_path21.default.relative(teamDir, runPath)}`);
-  const raw = await readTextFile(runPath);
-  return { path: runPath, run: JSON.parse(raw) };
+  const runPath2 = runFilePathFor(runsDir, runId);
+  if (!await fileExists3(runPath2)) throw new Error(`Run file not found: ${import_node_path24.default.relative(teamDir, runPath2)}`);
+  const raw = await readTextFile(runPath2);
+  return { path: runPath2, run: JSON.parse(raw) };
 }
-async function writeRunFile(runPath, fn) {
-  const raw = await readTextFile(runPath);
+async function writeRunFile(runPath2, fn) {
+  const raw = await readTextFile(runPath2);
   const cur = JSON.parse(raw);
   const next0 = fn(cur);
   const next = {
     ...next0,
     updatedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
-  await import_promises15.default.writeFile(runPath, JSON.stringify(next, null, 2), "utf8");
+  await import_promises19.default.writeFile(runPath2, JSON.stringify(next, null, 2), "utf8");
 }
 
 // src/toolsInvoke.ts
@@ -12062,20 +12796,20 @@ async function toolsInvoke(api, req) {
 }
 
 // src/lib/workflows/workflow-node-output-readers.ts
-var import_promises16 = __toESM(require("node:fs/promises"));
-var import_node_path22 = __toESM(require("node:path"));
+var import_promises20 = __toESM(require("node:fs/promises"));
+var import_node_path25 = __toESM(require("node:path"));
 async function fileExists4(p) {
   try {
-    await import_promises16.default.stat(p);
+    await import_promises20.default.stat(p);
     return true;
   } catch {
     return false;
   }
 }
 function assertPathWithinDir(baseDir, candidatePath, label = "path") {
-  const baseResolved = import_node_path22.default.resolve(baseDir);
-  const candResolved = import_node_path22.default.resolve(candidatePath);
-  const basePrefix = baseResolved + import_node_path22.default.sep;
+  const baseResolved = import_node_path25.default.resolve(baseDir);
+  const candResolved = import_node_path25.default.resolve(candidatePath);
+  const basePrefix = baseResolved + import_node_path25.default.sep;
   if (candResolved !== baseResolved && !candResolved.startsWith(basePrefix)) {
     throw new Error(`${label} must be within ${baseResolved}: ${candResolved}`);
   }
@@ -12091,13 +12825,13 @@ async function loadProposedPostTextFromPriorNode(opts) {
   const { runDir, nodeOutputsDir, priorNodeId } = opts;
   const platform = String(opts.platform ?? "x").trim() || "x";
   assertPathWithinDir(runDir, nodeOutputsDir, "nodeOutputsDir");
-  const files = await import_promises16.default.readdir(nodeOutputsDir);
+  const files = await import_promises20.default.readdir(nodeOutputsDir);
   const safe = files.filter((f) => /^\d{3}-[a-z0-9_-]+\.json$/i.test(f));
   const match = safe.find((f) => f.endsWith(`-${priorNodeId}.json`));
   if (!match) return "";
-  const outputPath = import_node_path22.default.join(nodeOutputsDir, match);
+  const outputPath = import_node_path25.default.join(nodeOutputsDir, match);
   assertPathWithinDir(runDir, outputPath, "node output");
-  const outRaw = await import_promises16.default.readFile(outputPath, "utf8");
+  const outRaw = await import_promises20.default.readFile(outputPath, "utf8");
   const outObj = JSON.parse(outRaw);
   const rawText = String(outObj.text ?? "").trim();
   if (!rawText) return "";
@@ -12116,15 +12850,15 @@ async function loadProposedPostTextFromPriorNode(opts) {
 }
 async function loadPriorLlmInput(opts) {
   const { runDir, workflow, currentNode, currentNodeIndex } = opts;
-  const nodeOutputsDir = import_node_path22.default.join(runDir, "node-outputs");
+  const nodeOutputsDir = import_node_path25.default.join(runDir, "node-outputs");
   if (!await fileExists4(nodeOutputsDir)) return {};
   assertPathWithinDir(runDir, nodeOutputsDir, "nodeOutputsDir");
-  const files = (await import_promises16.default.readdir(nodeOutputsDir)).filter((f) => /^\d{3}-[a-z0-9_-]+\.json$/i.test(f)).sort();
+  const files = (await import_promises20.default.readdir(nodeOutputsDir)).filter((f) => /^\d{3}-[a-z0-9_-]+\.json$/i.test(f)).sort();
   const byNodeId = /* @__PURE__ */ new Map();
   for (const f of files) {
     const m = f.match(/^(\d{3})-([a-z0-9_-]+)\.json$/i);
     if (!m) continue;
-    byNodeId.set(String(m[2]), { idx: Number(m[1]), p: import_node_path22.default.join(nodeOutputsDir, f) });
+    byNodeId.set(String(m[2]), { idx: Number(m[1]), p: import_node_path25.default.join(nodeOutputsDir, f) });
   }
   const upstreamNodeIds = /* @__PURE__ */ new Set();
   for (const e of Array.isArray(workflow.edges) ? workflow.edges : []) {
@@ -12143,7 +12877,7 @@ async function loadPriorLlmInput(opts) {
     if (!hit) return null;
     const { idx, p } = hit;
     assertPathWithinDir(runDir, p, "node output");
-    const raw = await import_promises16.default.readFile(p, "utf8");
+    const raw = await import_promises20.default.readFile(p, "utf8");
     const obj = JSON.parse(raw);
     const text = String(obj.text ?? "").trim();
     let parsed = text;
@@ -12154,7 +12888,7 @@ async function loadPriorLlmInput(opts) {
     return {
       nodeId,
       idx,
-      path: import_node_path22.default.relative(runDir, p),
+      path: import_node_path25.default.relative(runDir, p),
       parsed,
       text,
       raw: obj
@@ -12194,9 +12928,9 @@ async function resolveApprovalBindingTarget(api, bindingId) {
 }
 
 // src/lib/workflows/workflow-worker.ts
-var import_promises18 = __toESM(require("node:fs/promises"));
-var import_node_path24 = __toESM(require("node:path"));
-var import_node_crypto3 = __toESM(require("node:crypto"));
+var import_promises22 = __toESM(require("node:fs/promises"));
+var import_node_path27 = __toESM(require("node:path"));
+var import_node_crypto5 = __toESM(require("node:crypto"));
 
 // src/lib/workflows/workflow-error-classify.ts
 var FUNDING_PATTERNS = [
@@ -12253,22 +12987,22 @@ function errorCategoryLabel(category) {
 }
 
 // src/lib/workflows/media-drivers/nano-banana-pro.driver.ts
-var path24 = __toESM(require("path"));
+var path27 = __toESM(require("path"));
 
 // src/lib/workflows/media-drivers/utils.ts
-var fs17 = __toESM(require("fs/promises"));
-var path23 = __toESM(require("path"));
+var fs21 = __toESM(require("fs/promises"));
+var path26 = __toESM(require("path"));
 async function findSkillDir(slug) {
   const homedir = process.env.HOME || "/home/control";
   const skillRoots = [
-    path23.join(homedir, ".openclaw", "skills"),
-    path23.join(homedir, ".openclaw", "workspace", "skills"),
-    path23.join(homedir, ".openclaw", "workspace")
+    path26.join(homedir, ".openclaw", "skills"),
+    path26.join(homedir, ".openclaw", "workspace", "skills"),
+    path26.join(homedir, ".openclaw", "workspace")
   ];
   for (const root of skillRoots) {
-    const skillDir = path23.join(root, slug);
+    const skillDir = path26.join(root, slug);
     try {
-      const stat2 = await fs17.stat(skillDir);
+      const stat2 = await fs21.stat(skillDir);
       if (stat2.isDirectory()) {
         return skillDir;
       }
@@ -12278,9 +13012,9 @@ async function findSkillDir(slug) {
   return null;
 }
 async function findVenvPython(skillDir) {
-  const venvPython = path23.join(skillDir, ".venv", "bin", "python");
+  const venvPython = path26.join(skillDir, ".venv", "bin", "python");
   try {
-    await fs17.access(venvPython);
+    await fs21.access(venvPython);
     return venvPython;
   } catch {
     return "python3";
@@ -12288,9 +13022,9 @@ async function findVenvPython(skillDir) {
 }
 async function loadConfigEnv() {
   const homedir = process.env.HOME || "/home/control";
-  const configPath = path23.join(homedir, ".openclaw", "openclaw.json");
+  const configPath = path26.join(homedir, ".openclaw", "openclaw.json");
   try {
-    const cfgRaw = await fs17.readFile(configPath, "utf8");
+    const cfgRaw = await fs21.readFile(configPath, "utf8");
     const cfgParsed = JSON.parse(cfgRaw);
     const envBlock = cfgParsed?.env;
     const maybeVars = envBlock && typeof envBlock === "object" ? envBlock.vars : null;
@@ -12385,12 +13119,12 @@ ${stderr.trim()}` : ""
   }
 }
 async function findScriptInSkill(skillDir, scriptCandidates) {
-  const searchDirs = [skillDir, path23.join(skillDir, "scripts")];
+  const searchDirs = [skillDir, path26.join(skillDir, "scripts")];
   for (const dir of searchDirs) {
     for (const candidate of scriptCandidates) {
-      const scriptPath = path23.join(dir, candidate);
+      const scriptPath = path26.join(dir, candidate);
       try {
-        await fs17.access(scriptPath);
+        await fs21.access(scriptPath);
         return scriptPath;
       } catch {
       }
@@ -12413,7 +13147,7 @@ var NanoBananaPro = class {
     if (!skillDir) {
       throw new Error(`Skill directory not found for ${this.slug}`);
     }
-    const scriptPath = path24.join(skillDir, "scripts", "generate_image.py");
+    const scriptPath = path27.join(skillDir, "scripts", "generate_image.py");
     let runner;
     try {
       runner = await findVenvPython(skillDir);
@@ -12452,7 +13186,7 @@ var NanoBananaPro = class {
 };
 
 // src/lib/workflows/media-drivers/openai-image-gen.driver.ts
-var path25 = __toESM(require("path"));
+var path28 = __toESM(require("path"));
 var OpenAIImageGen = class {
   slug = "openai-image-gen";
   mediaType = "image";
@@ -12466,7 +13200,7 @@ var OpenAIImageGen = class {
     if (!skillDir) {
       throw new Error(`Skill directory not found for ${this.slug}`);
     }
-    const scriptPath = path25.join(skillDir, "generate_image.py");
+    const scriptPath = path28.join(skillDir, "generate_image.py");
     const runner = await findVenvPython(skillDir);
     const size = String(config?.size ?? "1024x1024");
     const scriptOutput = await runScript({
@@ -12498,7 +13232,7 @@ var OpenAIImageGen = class {
 };
 
 // src/lib/workflows/media-drivers/runway-video.driver.ts
-var path26 = __toESM(require("path"));
+var path29 = __toESM(require("path"));
 
 // src/lib/workflows/media-drivers/types.ts
 var DEFAULT_DURATION_SECONDS = 15;
@@ -12526,7 +13260,7 @@ var RunwayVideo = class {
     if (!skillDir) {
       throw new Error(`Skill directory not found for ${this.slug}`);
     }
-    const scriptPath = path26.join(skillDir, "generate_video.py");
+    const scriptPath = path29.join(skillDir, "generate_video.py");
     const runner = await findVenvPython(skillDir);
     const scriptOutput = await runScript({
       api: opts.api,
@@ -12558,8 +13292,8 @@ var RunwayVideo = class {
 };
 
 // src/lib/workflows/media-drivers/kling-video.driver.ts
-var path27 = __toESM(require("path"));
-var fs18 = __toESM(require("fs"));
+var path30 = __toESM(require("path"));
+var fs22 = __toESM(require("fs"));
 function mapToKlingAspectRatio(ratio) {
   const normalized = ratio.toLowerCase().trim();
   if (normalized === "16:9" || normalized === "9:16" || normalized === "1:1") {
@@ -12592,9 +13326,9 @@ var KlingVideo = class {
    */
   isConfigured() {
     const home = process.env.HOME || "/home/control";
-    const credPath = path27.join(home, ".config", "kling", ".credentials");
+    const credPath = path30.join(home, ".config", "kling", ".credentials");
     try {
-      const content = fs18.readFileSync(credPath, "utf8");
+      const content = fs22.readFileSync(credPath, "utf8");
       return content.includes("access_key_id") && content.includes("secret_access_key");
     } catch {
       return false;
@@ -12613,7 +13347,7 @@ var KlingVideo = class {
         `Skill directory not found for ${this.slug}. Install it: clawhub install klingai --force`
       );
     }
-    const scriptPath = path27.join(skillDir, "scripts", "video.mjs");
+    const scriptPath = path30.join(skillDir, "scripts", "video.mjs");
     const runner = "node";
     const scriptOutput = await runScript({
       api: opts.api,
@@ -12653,10 +13387,10 @@ var KlingVideo = class {
       };
     }
     try {
-      const files = fs18.readdirSync(outputDir).filter((f) => f.endsWith(".mp4")).sort().reverse();
+      const files = fs22.readdirSync(outputDir).filter((f) => f.endsWith(".mp4")).sort().reverse();
       if (files.length > 0) {
         return {
-          filePath: path27.join(outputDir, files[0]),
+          filePath: path30.join(outputDir, files[0]),
           metadata: { skill: this.slug, prompt }
         };
       }
@@ -12670,7 +13404,7 @@ ${scriptOutput}`
 };
 
 // src/lib/workflows/media-drivers/luma-video.driver.ts
-var path28 = __toESM(require("path"));
+var path31 = __toESM(require("path"));
 var LumaVideo = class {
   slug = "luma-video";
   mediaType = "video";
@@ -12685,7 +13419,7 @@ var LumaVideo = class {
     if (!skillDir) {
       throw new Error(`Skill directory not found for ${this.slug}`);
     }
-    const scriptPath = path28.join(skillDir, "generate_video.py");
+    const scriptPath = path31.join(skillDir, "generate_video.py");
     const runner = await findVenvPython(skillDir);
     const scriptOutput = await runScript({
       api: opts.api,
@@ -12911,8 +13645,8 @@ function buildKitchenWorkflowReviewUrl(api, teamId, workflowId) {
 }
 
 // src/lib/workflows/memory-context.ts
-var import_promises17 = __toESM(require("node:fs/promises"));
-var import_node_path23 = __toESM(require("node:path"));
+var import_promises21 = __toESM(require("node:fs/promises"));
+var import_node_path26 = __toESM(require("node:path"));
 var MAX_MEMORY_TOKENS = 2e3;
 var TOKEN_ESTIMATE_FACTOR = 0.25;
 function estimateTokens(value) {
@@ -12932,11 +13666,11 @@ function nonEmptyLines(content) {
   return content.trim().split("\n").filter(Boolean);
 }
 async function appendMeasurement(teamDir, invocation, stats, context) {
-  const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-  const logDir = import_node_path23.default.join(teamDir, "shared-context", "agent-outputs", "memory-injection-log");
+  const timestamp2 = (/* @__PURE__ */ new Date()).toISOString();
+  const logDir = import_node_path26.default.join(teamDir, "shared-context", "agent-outputs", "memory-injection-log");
   await ensureDir3(logDir);
   const record = {
-    timestamp,
+    timestamp: timestamp2,
     teamId: invocation.teamId,
     runId: invocation.runId,
     nodeId: invocation.nodeId,
@@ -12951,7 +13685,7 @@ async function appendMeasurement(teamDir, invocation, stats, context) {
     total_available_tokens: Math.ceil(stats.totalAvailableTokens),
     items_available: stats.itemsAvailable
   };
-  await import_promises17.default.appendFile(import_node_path23.default.join(logDir, `${timestamp.slice(0, 10)}.jsonl`), `${JSON.stringify(record)}
+  await import_promises21.default.appendFile(import_node_path26.default.join(logDir, `${timestamp2.slice(0, 10)}.jsonl`), `${JSON.stringify(record)}
 `, "utf8");
 }
 async function buildMemoryContext(teamDir, invocation) {
@@ -12966,14 +13700,14 @@ async function buildMemoryContext(teamDir, invocation) {
   };
   let context = "";
   try {
-    const memoryDir = import_node_path23.default.join(teamDir, "shared-context", "memory");
+    const memoryDir = import_node_path26.default.join(teamDir, "shared-context", "memory");
     if (await fileExists3(memoryDir)) {
-      const files = await import_promises17.default.readdir(memoryDir);
+      const files = await import_promises21.default.readdir(memoryDir);
       const jsonlFiles = files.filter((filename) => filename.endsWith(".jsonl"));
       const contents = /* @__PURE__ */ new Map();
       for (const filename of jsonlFiles) {
         try {
-          const content = await readTextFile(import_node_path23.default.join(memoryDir, filename));
+          const content = await readTextFile(import_node_path26.default.join(memoryDir, filename));
           contents.set(filename, content);
           stats.filesScanned.push(filename);
           for (const line of nonEmptyLines(content)) {
@@ -12990,11 +13724,11 @@ async function buildMemoryContext(teamDir, invocation) {
       const readMemoryFile = async (filename) => {
         const cached = contents.get(filename);
         if (cached !== void 0) return cached;
-        return readTextFile(import_node_path23.default.join(memoryDir, filename));
+        return readTextFile(import_node_path26.default.join(memoryDir, filename));
       };
       const memoryParts = [];
       let currentTokens = 0;
-      const pinnedPath = import_node_path23.default.join(memoryDir, "pinned.jsonl");
+      const pinnedPath = import_node_path26.default.join(memoryDir, "pinned.jsonl");
       if (await fileExists3(pinnedPath)) {
         const pinnedContent = await readMemoryFile("pinned.jsonl");
         const pinnedItems = nonEmptyLines(pinnedContent);
@@ -13082,7 +13816,7 @@ async function buildTemplateVars(teamDir, runsDir, runId, workflowFile, workflow
     const nrOutPath = String(nr.nodeOutputPath ?? "");
     if (nid && nrOutPath) {
       try {
-        const outAbs = import_node_path24.default.resolve(teamDir, nrOutPath);
+        const outAbs = import_node_path27.default.resolve(teamDir, nrOutPath);
         const outputContent = await readTextFile(outAbs);
         vars[`${nid}.output`] = outputContent;
         try {
@@ -13119,13 +13853,13 @@ async function buildTemplateVars(teamDir, runsDir, runId, workflowFile, workflow
   }
   return vars;
 }
-async function enqueueWorkflowRunForHandoff(api, opts) {
+async function enqueueWorkflowRunForHandoffUnlocked(api, opts) {
   const teamId = String(opts.teamId);
   const teamDir = resolveTeamDir(api, teamId);
-  const sharedContextDir = import_node_path24.default.join(teamDir, "shared-context");
-  const workflowsDir = import_node_path24.default.join(sharedContextDir, "workflows");
-  const runsDir = import_node_path24.default.join(sharedContextDir, "workflow-runs");
-  const workflowPath = import_node_path24.default.join(workflowsDir, opts.workflowFile);
+  const sharedContextDir = import_node_path27.default.join(teamDir, "shared-context");
+  const workflowsDir = import_node_path27.default.join(sharedContextDir, "workflows");
+  const runsDir = import_node_path27.default.join(sharedContextDir, "workflow-runs");
+  const workflowPath = import_node_path27.default.join(workflowsDir, opts.workflowFile);
   const raw = await readTextFile(workflowPath);
   const workflow = normalizeWorkflow(JSON.parse(raw));
   if (!workflow.nodes?.length) throw new Error("Handoff target workflow has no nodes");
@@ -13134,22 +13868,22 @@ async function enqueueWorkflowRunForHandoff(api, opts) {
   );
   assertLane(firstLaneRaw);
   const initialLane = firstLaneRaw;
-  const runId = `${isoCompact()}-${import_node_crypto3.default.randomBytes(4).toString("hex")}`;
+  const runId = `${isoCompact()}-${import_node_crypto5.default.randomBytes(4).toString("hex")}`;
   await ensureDir3(runsDir);
-  const runDir = import_node_path24.default.join(runsDir, runId);
+  const runDir = import_node_path27.default.join(runsDir, runId);
   await ensureDir3(runDir);
   await Promise.all([
-    ensureDir3(import_node_path24.default.join(runDir, "node-outputs")),
-    ensureDir3(import_node_path24.default.join(runDir, "artifacts")),
-    ensureDir3(import_node_path24.default.join(runDir, "approvals"))
+    ensureDir3(import_node_path27.default.join(runDir, "node-outputs")),
+    ensureDir3(import_node_path27.default.join(runDir, "artifacts")),
+    ensureDir3(import_node_path27.default.join(runDir, "approvals"))
   ]);
-  const runLogPath = import_node_path24.default.join(runDir, "run.json");
+  const runLogPath = import_node_path27.default.join(runDir, "run.json");
   const ticketNum = await nextTicketNumber(teamDir);
-  const slug = `workflow-run-${(workflow.id ?? import_node_path24.default.basename(opts.workflowFile, import_node_path24.default.extname(opts.workflowFile))).replace(/[^a-z0-9-]+/gi, "-").toLowerCase()}`;
+  const slug = `workflow-run-${(workflow.id ?? import_node_path27.default.basename(opts.workflowFile, import_node_path27.default.extname(opts.workflowFile))).replace(/[^a-z0-9-]+/gi, "-").toLowerCase()}`;
   const ticketFile = `${ticketNum}-${slug}.md`;
-  const laneDir2 = import_node_path24.default.join(teamDir, "work", initialLane);
+  const laneDir2 = import_node_path27.default.join(teamDir, "work", initialLane);
   await ensureDir3(laneDir2);
-  const ticketPath = import_node_path24.default.join(laneDir2, ticketFile);
+  const ticketPath = import_node_path27.default.join(laneDir2, ticketFile);
   const trigger = opts.trigger ?? { kind: "handoff" };
   const createdAt = (/* @__PURE__ */ new Date()).toISOString();
   const handoffMeta = opts.triggerInput?._handoff;
@@ -13161,9 +13895,9 @@ async function enqueueWorkflowRunForHandoff(api, opts) {
     `Status: ${laneToStatus(initialLane)}`,
     `
 ## Run`,
-    `- workflow: ${import_node_path24.default.relative(teamDir, workflowPath)}`,
-    `- run dir: ${import_node_path24.default.relative(teamDir, runDir)}`,
-    `- run file: ${import_node_path24.default.relative(teamDir, runLogPath)}`,
+    `- workflow: ${import_node_path27.default.relative(teamDir, workflowPath)}`,
+    `- run dir: ${import_node_path27.default.relative(teamDir, runDir)}`,
+    `- run file: ${import_node_path27.default.relative(teamDir, runLogPath)}`,
     `- trigger: ${trigger.kind}${trigger.at ? ` @ ${trigger.at}` : ""}`,
     `- runId: ${runId}`,
     handoffMeta ? `- handoff from: team=${handoffMeta.sourceTeamId}, workflow=${handoffMeta.sourceWorkflowName}, run=${handoffMeta.sourceRunId}` : "",
@@ -13178,7 +13912,7 @@ async function enqueueWorkflowRunForHandoff(api, opts) {
     updatedAt: createdAt,
     teamId,
     workflow: { file: opts.workflowFile, id: workflow.id ?? null, name: workflow.name ?? null },
-    ticket: { file: import_node_path24.default.relative(teamDir, ticketPath), number: ticketNum, lane: initialLane },
+    ticket: { file: import_node_path27.default.relative(teamDir, ticketPath), number: ticketNum, lane: initialLane },
     trigger,
     ...opts.triggerInput && Object.keys(opts.triggerInput).length > 0 ? { triggerInput: opts.triggerInput } : {},
     status: "queued",
@@ -13190,36 +13924,36 @@ async function enqueueWorkflowRunForHandoff(api, opts) {
     nodeResults: []
   };
   await Promise.all([
-    import_promises18.default.writeFile(ticketPath, md, "utf8"),
-    import_promises18.default.writeFile(runLogPath, JSON.stringify(initialLog, null, 2), "utf8")
+    import_promises22.default.writeFile(ticketPath, md, "utf8"),
+    import_promises22.default.writeFile(runLogPath, JSON.stringify(initialLog, null, 2), "utf8")
   ]);
   return { runId, runLogPath };
 }
 async function checkWaitingHandoffs(api, teamId, teamDir) {
   const results = [];
-  const runsDir = import_node_path24.default.join(teamDir, "shared-context", "workflow-runs");
+  const runsDir = import_node_path27.default.join(teamDir, "shared-context", "workflow-runs");
   let runDirs = [];
   try {
-    const entries = await import_promises18.default.readdir(runsDir, { withFileTypes: true });
+    const entries = await import_promises22.default.readdir(runsDir, { withFileTypes: true });
     runDirs = entries.filter((e) => e.isDirectory()).map((e) => e.name);
   } catch {
     return results;
   }
   for (const runDirName of runDirs) {
-    const runDir = import_node_path24.default.join(runsDir, runDirName);
-    const handoffWaitDir = import_node_path24.default.join(runDir, "handoff-waits");
+    const runDir = import_node_path27.default.join(runsDir, runDirName);
+    const handoffWaitDir = import_node_path27.default.join(runDir, "handoff-waits");
     let waitFiles = [];
     try {
-      const entries = await import_promises18.default.readdir(handoffWaitDir);
+      const entries = await import_promises22.default.readdir(handoffWaitDir);
       waitFiles = entries.filter((f) => f.endsWith(".json"));
     } catch {
       continue;
     }
     if (waitFiles.length === 0) continue;
-    const runPath = import_node_path24.default.join(runDir, "run.json");
+    const runPath2 = import_node_path27.default.join(runDir, "run.json");
     let run;
     try {
-      const raw = await readTextFile(runPath);
+      const raw = await readTextFile(runPath2);
       run = JSON.parse(raw);
     } catch {
       continue;
@@ -13227,14 +13961,14 @@ async function checkWaitingHandoffs(api, teamId, teamDir) {
     if (run.status !== "waiting_handoff") {
       for (const wf of waitFiles) {
         try {
-          await import_promises18.default.unlink(import_node_path24.default.join(handoffWaitDir, wf));
+          await import_promises22.default.unlink(import_node_path27.default.join(handoffWaitDir, wf));
         } catch {
         }
       }
       continue;
     }
     for (const waitFile of waitFiles) {
-      const waitPath = import_node_path24.default.join(handoffWaitDir, waitFile);
+      const waitPath = import_node_path27.default.join(handoffWaitDir, waitFile);
       let marker;
       try {
         marker = await readJsonFile2(waitPath);
@@ -13244,7 +13978,7 @@ async function checkWaitingHandoffs(api, teamId, teamDir) {
       const now = Date.now();
       if (new Date(marker.timeoutAt).getTime() <= now) {
         const failTs = (/* @__PURE__ */ new Date()).toISOString();
-        await appendRunLog(runPath, (cur) => ({
+        await appendRunLog(runPath2, (cur) => ({
           ...cur,
           status: "error",
           nodeStates: { ...cur.nodeStates ?? {}, [marker.nodeId]: { status: "error", ts: failTs, message: "Handoff wait timed out" } },
@@ -13257,21 +13991,21 @@ async function checkWaitingHandoffs(api, teamId, teamDir) {
           }]
         }));
         try {
-          await import_promises18.default.unlink(waitPath);
+          await import_promises22.default.unlink(waitPath);
         } catch {
         }
         results.push({ runId: run.runId, nodeId: marker.nodeId, status: "timeout" });
         continue;
       }
       const targetTeamDir = resolveTeamDir(api, marker.targetTeamId);
-      const targetRunsDir = import_node_path24.default.join(targetTeamDir, "shared-context", "workflow-runs");
+      const targetRunsDir = import_node_path27.default.join(targetTeamDir, "shared-context", "workflow-runs");
       let targetRun;
       try {
         const loaded = await loadRunFile(targetTeamDir, targetRunsDir, marker.targetRunId);
         targetRun = loaded.run;
       } catch {
         const failTs = (/* @__PURE__ */ new Date()).toISOString();
-        await appendRunLog(runPath, (cur) => ({
+        await appendRunLog(runPath2, (cur) => ({
           ...cur,
           status: "error",
           nodeStates: { ...cur.nodeStates ?? {}, [marker.nodeId]: { status: "error", ts: failTs, message: "Target run not found" } },
@@ -13284,7 +14018,7 @@ async function checkWaitingHandoffs(api, teamId, teamDir) {
           }]
         }));
         try {
-          await import_promises18.default.unlink(waitPath);
+          await import_promises22.default.unlink(waitPath);
         } catch {
         }
         results.push({ runId: run.runId, nodeId: marker.nodeId, status: "error" });
@@ -13299,8 +14033,8 @@ async function checkWaitingHandoffs(api, teamId, teamDir) {
             }
           }
         }
-        const nodeOutputAbs = import_node_path24.default.resolve(runDir, marker.nodeOutputRel);
-        await ensureDir3(import_node_path24.default.dirname(nodeOutputAbs));
+        const nodeOutputAbs = import_node_path27.default.resolve(runDir, marker.nodeOutputRel);
+        await ensureDir3(import_node_path27.default.dirname(nodeOutputAbs));
         const outputObj = {
           runId: run.runId,
           teamId,
@@ -13315,17 +14049,17 @@ async function checkWaitingHandoffs(api, teamId, teamDir) {
             targetOutput
           }, null, 2)
         };
-        await import_promises18.default.writeFile(nodeOutputAbs, JSON.stringify(outputObj, null, 2) + "\n", "utf8");
+        await import_promises22.default.writeFile(nodeOutputAbs, JSON.stringify(outputObj, null, 2) + "\n", "utf8");
         const completedTs = (/* @__PURE__ */ new Date()).toISOString();
-        const workflowsDir = import_node_path24.default.join(teamDir, "shared-context", "workflows");
+        const workflowsDir = import_node_path27.default.join(teamDir, "shared-context", "workflows");
         let workflow;
         try {
-          const wfRaw = await readTextFile(import_node_path24.default.join(workflowsDir, run.workflow.file));
+          const wfRaw = await readTextFile(import_node_path27.default.join(workflowsDir, run.workflow.file));
           workflow = normalizeWorkflow(JSON.parse(wfRaw));
         } catch {
           workflow = null;
         }
-        await appendRunLog(runPath, (cur) => ({
+        await appendRunLog(runPath2, (cur) => ({
           ...cur,
           status: "waiting_workers",
           nextNodeIndex: marker.nodeIdx + 1,
@@ -13349,7 +14083,7 @@ async function checkWaitingHandoffs(api, teamId, teamDir) {
             const nextNode = workflow.nodes[nextIdx];
             if (nextNode.type === "end" || nextNode.type === "start") {
               const autoTs = (/* @__PURE__ */ new Date()).toISOString();
-              await appendRunLog(runPath, (cur) => ({
+              await appendRunLog(runPath2, (cur) => ({
                 ...cur,
                 nextNodeIndex: nextIdx + 1,
                 nodeStates: { ...cur.nodeStates ?? {}, [nextNode.id]: { status: "success", ts: autoTs } },
@@ -13359,7 +14093,7 @@ async function checkWaitingHandoffs(api, teamId, teamDir) {
               const afterNext = pickNextRunnableNodeIndex({ workflow, run: afterAutoRun });
               if (afterNext === null) {
                 const doneTs = (/* @__PURE__ */ new Date()).toISOString();
-                await appendRunLog(runPath, (cur) => ({
+                await appendRunLog(runPath2, (cur) => ({
                   ...cur,
                   status: "completed",
                   events: [...cur.events, { ts: doneTs, type: "run.completed" }]
@@ -13379,7 +14113,7 @@ async function checkWaitingHandoffs(api, teamId, teamDir) {
             }
           } else if (nextIdx === null) {
             const doneTs = (/* @__PURE__ */ new Date()).toISOString();
-            await appendRunLog(runPath, (cur) => ({
+            await appendRunLog(runPath2, (cur) => ({
               ...cur,
               status: "completed",
               events: [...cur.events, { ts: doneTs, type: "run.completed" }]
@@ -13387,14 +14121,14 @@ async function checkWaitingHandoffs(api, teamId, teamDir) {
           }
         }
         try {
-          await import_promises18.default.unlink(waitPath);
+          await import_promises22.default.unlink(waitPath);
         } catch {
         }
         results.push({ runId: run.runId, nodeId: marker.nodeId, status: "completed" });
       } else if (targetRun.status === "error" || targetRun.status === "failed") {
         const failTs = (/* @__PURE__ */ new Date()).toISOString();
         const lastError = targetRun.events?.filter((e) => e.type === "node.error").pop();
-        await appendRunLog(runPath, (cur) => ({
+        await appendRunLog(runPath2, (cur) => ({
           ...cur,
           status: "error",
           nodeStates: { ...cur.nodeStates ?? {}, [marker.nodeId]: {
@@ -13411,7 +14145,7 @@ async function checkWaitingHandoffs(api, teamId, teamDir) {
           }]
         }));
         try {
-          await import_promises18.default.unlink(waitPath);
+          await import_promises22.default.unlink(waitPath);
         } catch {
         }
         results.push({ runId: run.runId, nodeId: marker.nodeId, status: "error" });
@@ -13420,20 +14154,36 @@ async function checkWaitingHandoffs(api, teamId, teamDir) {
   }
   return results;
 }
-async function runWorkflowWorkerTick(api, opts) {
+async function runWorkflowWorkerTickUnlocked(api, opts) {
   const teamId = String(opts.teamId);
   const agentId = String(opts.agentId);
   if (!teamId) throw new Error("--team-id is required");
   if (!agentId) throw new Error("--agent-id is required");
   const teamDir = resolveTeamDir(api, teamId);
-  const sharedContextDir = import_node_path24.default.join(teamDir, "shared-context");
-  const workflowsDir = import_node_path24.default.join(sharedContextDir, "workflows");
-  const runsDir = import_node_path24.default.join(sharedContextDir, "workflow-runs");
+  const sharedContextDir = import_node_path27.default.join(teamDir, "shared-context");
+  const workflowsDir = import_node_path27.default.join(sharedContextDir, "workflows");
+  const runsDir = import_node_path27.default.join(sharedContextDir, "workflow-runs");
+  const ticketPolicy = await ticketDispatchPolicy(teamDir);
+  if (ticketPolicy && !opts.workerId?.trim()) throw new Error("Ticket pickup requires --worker-id with caller-supplied attribution (not authenticated session identity)");
+  if (ticketPolicy && !["lead", "dev", "dev-2", "devops", "test"].some((role) => agentId === teamId + "-" + role)) throw new Error("Ticket pickup requires a configured team role queue");
+  if (ticketPolicy) {
+    await assertDispatchStorage(teamDir, teamId);
+    let queued = "";
+    try {
+      queued = await import_promises22.default.readFile(import_node_path27.default.join(sharedContextDir, "workflow-queues", agentId + ".jsonl"), "utf8");
+    } catch (e) {
+      if (e.code !== "ENOENT") throw e;
+    }
+    for (const line of queued.split("\n").filter((line2) => line2.trim())) {
+      const task2 = JSON.parse(line);
+      if (!isRecord3(task2) || task2.kind !== "ticket_pickup" || task2.teamId !== teamId || task2.nodeId !== "ticket-pickup") throw new Error("Graph or malformed queue rejected in role-pull mode; drain legacy tasks before pickup");
+    }
+  }
   const workerId = String(opts.workerId ?? `workflow-worker:${process.pid}`);
   const limit = typeof opts.limit === "number" && opts.limit > 0 ? Math.floor(opts.limit) : 1;
   const results = [];
   try {
-    const handoffResults = await checkWaitingHandoffs(api, teamId, teamDir);
+    const handoffResults = ticketPolicy ? [] : await checkWaitingHandoffs(api, teamId, teamDir);
     for (const hr of handoffResults) {
       results.push({ taskId: "", runId: hr.runId, nodeId: hr.nodeId, status: `handoff:${hr.status}` });
     }
@@ -13453,14 +14203,22 @@ async function runWorkflowWorkerTick(api, opts) {
     const dq = await dequeueNextTask(teamDir, agentId, { workerId, leaseSeconds: 120 });
     if (!dq.ok || !dq.task) break;
     const { task: task2 } = dq.task;
-    const runPath = runFilePathFor(runsDir, task2.runId);
-    const runDir = import_node_path24.default.dirname(runPath);
-    const lockDir = import_node_path24.default.join(runDir, "locks");
-    const lockPath = import_node_path24.default.join(lockDir, `${task2.nodeId}.lock`);
+    const runPath2 = runFilePathFor(runsDir, task2.runId);
+    const runDir = import_node_path27.default.dirname(runPath2);
+    const lockDir = import_node_path27.default.join(runDir, "locks");
+    const lockPath = import_node_path27.default.join(lockDir, `${task2.nodeId}.lock`);
     let lockHeld = false;
     let countedTowardLimit = true;
     try {
+      if (task2.kind === "ticket_pickup") {
+        if (task2.teamId !== teamId) throw new Error("Ticket task team identity mismatch");
+        const pickup = await claimTicketDispatch(teamDir, agentId, task2, workerId);
+        if (pickup) return { ok: true, teamId, agentId, workerId, results, pickup, ticketDispatchEnabled: true };
+        countedTowardLimit = false;
+        continue;
+      }
       if (task2.kind !== "execute_node") continue;
+      if (ticketPolicy) throw new Error("Graph execution disabled in role-pull mode; do not mix worker engines");
       await ensureDir3(lockDir);
       const claimedAtIso = (/* @__PURE__ */ new Date()).toISOString();
       const lockInfo = {
@@ -13472,7 +14230,7 @@ async function runWorkflowWorkerTick(api, opts) {
         expiresAt: new Date(Date.now() + DEFAULT_LOCK_TTL_MS).toISOString()
       };
       try {
-        await import_promises18.default.writeFile(lockPath, JSON.stringify(lockInfo, null, 2), { encoding: "utf8", flag: "wx" });
+        await import_promises22.default.writeFile(lockPath, JSON.stringify(lockInfo, null, 2), { encoding: "utf8", flag: "wx" });
         lockHeld = true;
       } catch {
         let unlocked = false;
@@ -13487,14 +14245,14 @@ async function runWorkflowWorkerTick(api, opts) {
           const stale = Number.isFinite(effectiveExpiryMs) && Date.now() > effectiveExpiryMs;
           const dead = isLockHolderDead(parsed);
           if (stale || dead) {
-            await import_promises18.default.unlink(lockPath);
+            await import_promises22.default.unlink(lockPath);
             unlocked = true;
           }
         } catch {
         }
         if (unlocked) {
           try {
-            await import_promises18.default.writeFile(lockPath, JSON.stringify(lockInfo, null, 2), { encoding: "utf8", flag: "wx" });
+            await import_promises22.default.writeFile(lockPath, JSON.stringify(lockInfo, null, 2), { encoding: "utf8", flag: "wx" });
             lockHeld = true;
           } catch {
             results.push({ taskId: task2.id, runId: task2.runId, nodeId: task2.nodeId, status: "skipped_locked" });
@@ -13531,7 +14289,7 @@ async function runWorkflowWorkerTick(api, opts) {
       try {
         ({ run } = await loadRunFile(teamDir, runsDir, runId));
         workflowFile = String(run.workflow.file);
-        const workflowPath = import_node_path24.default.join(workflowsDir, workflowFile);
+        const workflowPath = import_node_path27.default.join(workflowsDir, workflowFile);
         const workflowRaw = await readTextFile(workflowPath);
         workflow = normalizeWorkflow(JSON.parse(workflowRaw));
         nodeIdx = workflow.nodes.findIndex((n) => String(n.id) === String(task2.nodeId));
@@ -13549,7 +14307,7 @@ async function runWorkflowWorkerTick(api, opts) {
       try {
         const nodeLockTtlMs = getNodeLockTtlMs(node);
         if (nodeLockTtlMs !== lockInfo.ttlMs) {
-          await import_promises18.default.writeFile(
+          await import_promises22.default.writeFile(
             lockPath,
             JSON.stringify({ ...lockInfo, ttlMs: nodeLockTtlMs, expiresAt: new Date(Date.now() + nodeLockTtlMs).toISOString() }, null, 2),
             { encoding: "utf8" }
@@ -13568,7 +14326,7 @@ async function runWorkflowWorkerTick(api, opts) {
       const laneRaw = String(run.ticket.lane);
       assertLane(laneRaw);
       let curLane = laneRaw;
-      let curTicketPath = import_node_path24.default.join(teamDir, run.ticket.file);
+      let curTicketPath = import_node_path27.default.join(teamDir, run.ticket.file);
       const laneNodeRaw = node?.lane ? String(node.lane) : null;
       if (laneNodeRaw) {
         assertLane(laneNodeRaw);
@@ -13576,9 +14334,9 @@ async function runWorkflowWorkerTick(api, opts) {
           const moved = await moveRunTicket({ teamDir, ticketPath: curTicketPath, toLane: laneNodeRaw });
           curLane = laneNodeRaw;
           curTicketPath = moved.ticketPath;
-          await appendRunLog(runPath, (cur) => ({
+          await appendRunLog(runPath2, (cur) => ({
             ...cur,
-            ticket: { ...cur.ticket, file: import_node_path24.default.relative(teamDir, curTicketPath), lane: curLane },
+            ticket: { ...cur.ticket, file: import_node_path27.default.relative(teamDir, curTicketPath), lane: curLane },
             events: [...cur.events, { ts: (/* @__PURE__ */ new Date()).toISOString(), type: "ticket.moved", lane: curLane, nodeId: node.id }]
           }));
         }
@@ -13586,7 +14344,7 @@ async function runWorkflowWorkerTick(api, opts) {
       const kind = String(node.kind ?? "");
       if (kind === "start" || kind === "end") {
         const completedTs = (/* @__PURE__ */ new Date()).toISOString();
-        await appendRunLog(runPath, (cur) => ({
+        await appendRunLog(runPath2, (cur) => ({
           ...cur,
           nextNodeIndex: nodeIdx + 1,
           nodeStates: { ...cur.nodeStates ?? {}, [node.id]: { status: "success", ts: completedTs } },
@@ -13594,7 +14352,7 @@ async function runWorkflowWorkerTick(api, opts) {
           nodeResults: [...cur.nodeResults ?? [], { nodeId: node.id, kind, noop: true }]
         }));
       } else if (kind === "llm") {
-        const runLogPath = runPath;
+        const runLogPath = runPath2;
         const runId2 = task2.runId;
         const agentIdExec = String(node?.assignedTo?.agentId ?? "");
         const action = asRecord(node.action);
@@ -13602,14 +14360,14 @@ async function runWorkflowWorkerTick(api, opts) {
         const promptTemplateInline = asString(action["promptTemplate"]).trim();
         if (!agentIdExec) throw new Error(`Node ${nodeLabel(node)} missing assignedTo.agentId`);
         if (!promptTemplatePath && !promptTemplateInline) throw new Error(`Node ${nodeLabel(node)} missing action.promptTemplatePath or action.promptTemplate`);
-        const promptPathAbs = promptTemplatePath ? import_node_path24.default.resolve(teamDir, promptTemplatePath) : "";
-        const defaultNodeOutputRel = import_node_path24.default.join("node-outputs", `${String(nodeIdx).padStart(3, "0")}-${node.id}.json`);
+        const promptPathAbs = promptTemplatePath ? import_node_path27.default.resolve(teamDir, promptTemplatePath) : "";
+        const defaultNodeOutputRel = import_node_path27.default.join("node-outputs", `${String(nodeIdx).padStart(3, "0")}-${node.id}.json`);
         const nodeOutputRel = String(node?.output?.path ?? "").trim() || defaultNodeOutputRel;
-        const nodeOutputAbs = import_node_path24.default.resolve(runDir, nodeOutputRel);
-        if (!nodeOutputAbs.startsWith(runDir + import_node_path24.default.sep) && nodeOutputAbs !== runDir) {
+        const nodeOutputAbs = import_node_path27.default.resolve(runDir, nodeOutputRel);
+        if (!nodeOutputAbs.startsWith(runDir + import_node_path27.default.sep) && nodeOutputAbs !== runDir) {
           throw new Error(`Node output.path must be within the run directory: ${nodeOutputRel}`);
         }
-        await ensureDir3(import_node_path24.default.dirname(nodeOutputAbs));
+        await ensureDir3(import_node_path27.default.dirname(nodeOutputAbs));
         const promptRaw = promptTemplateInline ? promptTemplateInline : await readTextFile(promptPathAbs);
         const vars = await buildTemplateVars(teamDir, runsDir, runId2, workflowFile, workflow);
         const promptVarsResolved = templateReplace(promptRaw, vars);
@@ -13734,7 +14492,7 @@ ${taskText}` : taskText;
           };
           const errMsg = `LLM execution failed for node ${nodeLabel(node)}: ${errorDetails.message}`;
           const errorTs = (/* @__PURE__ */ new Date()).toISOString();
-          await appendRunLog(runPath, (cur) => ({
+          await appendRunLog(runPath2, (cur) => ({
             ...cur,
             status: "error",
             updatedAt: errorTs,
@@ -13763,14 +14521,14 @@ ${taskText}` : taskText;
           completedAt: (/* @__PURE__ */ new Date()).toISOString(),
           text
         };
-        await import_promises18.default.writeFile(nodeOutputAbs, JSON.stringify(outputObj, null, 2) + "\n", "utf8");
+        await import_promises22.default.writeFile(nodeOutputAbs, JSON.stringify(outputObj, null, 2) + "\n", "utf8");
         const completedTs = (/* @__PURE__ */ new Date()).toISOString();
         await appendRunLog(runLogPath, (cur) => ({
           ...cur,
           nextNodeIndex: nodeIdx + 1,
           nodeStates: { ...cur.nodeStates ?? {}, [node.id]: { status: "success", ts: completedTs } },
-          events: [...cur.events, { ts: completedTs, type: "node.completed", nodeId: node.id, kind: node.kind, nodeOutputPath: import_node_path24.default.relative(teamDir, nodeOutputAbs) }],
-          nodeResults: [...cur.nodeResults ?? [], { nodeId: node.id, kind: node.kind, agentId: agentIdExec, nodeOutputPath: import_node_path24.default.relative(teamDir, nodeOutputAbs), bytes: Buffer.byteLength(text, "utf8") }]
+          events: [...cur.events, { ts: completedTs, type: "node.completed", nodeId: node.id, kind: node.kind, nodeOutputPath: import_node_path27.default.relative(teamDir, nodeOutputAbs) }],
+          nodeResults: [...cur.nodeResults ?? [], { nodeId: node.id, kind: node.kind, agentId: agentIdExec, nodeOutputPath: import_node_path27.default.relative(teamDir, nodeOutputAbs), bytes: Buffer.byteLength(text, "utf8") }]
         }));
       } else if (kind === "human_approval") {
         const approvalBindingId = String(node?.action?.approvalBindingId ?? "");
@@ -13808,9 +14566,9 @@ ${taskText}` : taskText;
         if (!target) {
           throw new Error(`Node ${nodeLabel(node)} missing approval target (provide config.target or binding mapping)`);
         }
-        const approvalsDir = import_node_path24.default.join(runDir, "approvals");
+        const approvalsDir = import_node_path27.default.join(runDir, "approvals");
         await ensureDir3(approvalsDir);
-        const approvalPath = import_node_path24.default.join(approvalsDir, "approval.json");
+        const approvalPath = import_node_path27.default.join(approvalsDir, "approval.json");
         const code = Math.random().toString(36).slice(2, 8).toUpperCase();
         const approvalObj = {
           runId: task2.runId,
@@ -13821,15 +14579,15 @@ ${taskText}` : taskText;
           requestedAt: (/* @__PURE__ */ new Date()).toISOString(),
           status: "pending",
           code,
-          ticket: import_node_path24.default.relative(teamDir, curTicketPath),
-          runLog: import_node_path24.default.relative(teamDir, runPath)
+          ticket: import_node_path27.default.relative(teamDir, curTicketPath),
+          runLog: import_node_path27.default.relative(teamDir, runPath2)
         };
-        await import_promises18.default.writeFile(approvalPath, JSON.stringify(approvalObj, null, 2), "utf8");
+        await import_promises22.default.writeFile(approvalPath, JSON.stringify(approvalObj, null, 2), "utf8");
         let proposed = "";
         try {
-          const nodeOutputsDir = import_node_path24.default.join(runDir, "node-outputs");
+          const nodeOutputsDir = import_node_path27.default.join(runDir, "node-outputs");
           const qcId = "qc_brand";
-          const hasQc = await fileExists3(nodeOutputsDir) && (await import_promises18.default.readdir(nodeOutputsDir)).some((f) => f.endsWith(`-${qcId}.json`));
+          const hasQc = await fileExists3(nodeOutputsDir) && (await import_promises22.default.readdir(nodeOutputsDir)).some((f) => f.endsWith(`-${qcId}.json`));
           const priorId = hasQc ? qcId : String(workflow.nodes?.[Math.max(0, nodeIdx - 1)]?.id ?? "");
           if (priorId) proposed = await loadProposedPostTextFromPriorNode({ runDir, nodeOutputsDir, priorNodeId: priorId });
         } catch {
@@ -13839,7 +14597,7 @@ ${taskText}` : taskText;
         const kitchenReviewUrl = buildKitchenWorkflowReviewUrl(api, teamId, String(workflow.id ?? ""));
         const msg = [
           `Approval requested: ${workflow.name ?? workflow.id ?? workflowFile}`,
-          `Ticket: ${import_node_path24.default.relative(teamDir, curTicketPath)}`,
+          `Ticket: ${import_node_path27.default.relative(teamDir, curTicketPath)}`,
           `Code: ${code}`,
           proposed ? `
 ---
@@ -13865,24 +14623,24 @@ Reply with:`,
           }
         });
         const waitingTs = (/* @__PURE__ */ new Date()).toISOString();
-        await appendRunLog(runPath, (cur) => ({
+        await appendRunLog(runPath2, (cur) => ({
           ...cur,
           status: "awaiting_approval",
           nextNodeIndex: nodeIdx + 1,
           nodeStates: { ...cur.nodeStates ?? {}, [node.id]: { status: "waiting", ts: waitingTs } },
-          events: [...cur.events, { ts: waitingTs, type: "node.awaiting_approval", nodeId: node.id, bindingId: approvalBindingId, approvalFile: import_node_path24.default.relative(teamDir, approvalPath) }],
-          nodeResults: [...cur.nodeResults ?? [], { nodeId: node.id, kind: node.kind, approvalBindingId, approvalFile: import_node_path24.default.relative(teamDir, approvalPath) }]
+          events: [...cur.events, { ts: waitingTs, type: "node.awaiting_approval", nodeId: node.id, bindingId: approvalBindingId, approvalFile: import_node_path27.default.relative(teamDir, approvalPath) }],
+          nodeResults: [...cur.nodeResults ?? [], { nodeId: node.id, kind: node.kind, approvalBindingId, approvalFile: import_node_path27.default.relative(teamDir, approvalPath) }]
         }));
         results.push({ taskId: task2.id, runId: task2.runId, nodeId: task2.nodeId, status: "awaiting_approval" });
         continue;
       } else if (kind === "tool") {
         const action = asRecord(node.action);
         const toolName = asString(action["tool"]).trim();
-        const toolArgs = isRecord2(action["args"]) ? action["args"] : {};
+        const toolArgs = isRecord3(action["args"]) ? action["args"] : {};
         if (!toolName) throw new Error(`Node ${nodeLabel(node)} missing action.tool`);
-        const artifactsDir = import_node_path24.default.join(runDir, "artifacts");
+        const artifactsDir = import_node_path27.default.join(runDir, "artifacts");
         await ensureDir3(artifactsDir);
-        const artifactPath = import_node_path24.default.join(artifactsDir, `${String(nodeIdx).padStart(3, "0")}-${node.id}.tool.json`);
+        const artifactPath = import_node_path27.default.join(artifactsDir, `${String(nodeIdx).padStart(3, "0")}-${node.id}.tool.json`);
         let toolOutputText = "";
         try {
           if (toolName === "fs.append") {
@@ -13893,14 +14651,14 @@ Reply with:`,
             const vars = await buildTemplateVars(teamDir, runsDir, runId, workflowFile, workflow);
             const relPath = templateReplace(relPathRaw, vars);
             const content = templateReplace(contentRaw, vars);
-            const abs = import_node_path24.default.resolve(teamDir, relPath);
-            if (!abs.startsWith(teamDir + import_node_path24.default.sep) && abs !== teamDir) {
+            const abs = import_node_path27.default.resolve(teamDir, relPath);
+            if (!abs.startsWith(teamDir + import_node_path27.default.sep) && abs !== teamDir) {
               throw new Error("fs.append path must be within the team workspace");
             }
-            await ensureDir3(import_node_path24.default.dirname(abs));
-            await import_promises18.default.appendFile(abs, content, "utf8");
-            const result = { appendedTo: import_node_path24.default.relative(teamDir, abs), bytes: Buffer.byteLength(content, "utf8") };
-            await import_promises18.default.writeFile(artifactPath, JSON.stringify({ ok: true, tool: toolName, args: toolArgs, result }, null, 2) + "\n", "utf8");
+            await ensureDir3(import_node_path27.default.dirname(abs));
+            await import_promises22.default.appendFile(abs, content, "utf8");
+            const result = { appendedTo: import_node_path27.default.relative(teamDir, abs), bytes: Buffer.byteLength(content, "utf8") };
+            await import_promises22.default.writeFile(artifactPath, JSON.stringify({ ok: true, tool: toolName, args: toolArgs, result }, null, 2) + "\n", "utf8");
             toolOutputText = JSON.stringify(result);
           } else if (toolName === "fs.write") {
             const relPathRaw = String(toolArgs.path ?? "").trim();
@@ -13909,14 +14667,14 @@ Reply with:`,
             const vars = await buildTemplateVars(teamDir, runsDir, runId, workflowFile, workflow);
             const relPath = templateReplace(relPathRaw, vars);
             const content = templateReplace(contentRaw, vars);
-            const abs = import_node_path24.default.resolve(teamDir, relPath);
-            if (!abs.startsWith(teamDir + import_node_path24.default.sep) && abs !== teamDir) {
+            const abs = import_node_path27.default.resolve(teamDir, relPath);
+            if (!abs.startsWith(teamDir + import_node_path27.default.sep) && abs !== teamDir) {
               throw new Error("fs.write path must be within the team workspace");
             }
-            await ensureDir3(import_node_path24.default.dirname(abs));
-            await import_promises18.default.writeFile(abs, content, "utf8");
-            const result = { writtenTo: import_node_path24.default.relative(teamDir, abs), bytes: Buffer.byteLength(content, "utf8") };
-            await import_promises18.default.writeFile(artifactPath, JSON.stringify({ ok: true, tool: toolName, args: toolArgs, result }, null, 2) + "\n", "utf8");
+            await ensureDir3(import_node_path27.default.dirname(abs));
+            await import_promises22.default.writeFile(abs, content, "utf8");
+            const result = { writtenTo: import_node_path27.default.relative(teamDir, abs), bytes: Buffer.byteLength(content, "utf8") };
+            await import_promises22.default.writeFile(artifactPath, JSON.stringify({ ok: true, tool: toolName, args: toolArgs, result }, null, 2) + "\n", "utf8");
             toolOutputText = JSON.stringify(result);
           } else {
             const vars = await buildTemplateVars(teamDir, runsDir, runId, workflowFile, workflow);
@@ -13964,7 +14722,7 @@ ${combined}`);
                 args: processedToolArgs
               });
             }
-            await import_promises18.default.writeFile(artifactPath, JSON.stringify({ ok: true, tool: toolName, args: processedToolArgs, result: toolRes }, null, 2) + "\n", "utf8");
+            await import_promises22.default.writeFile(artifactPath, JSON.stringify({ ok: true, tool: toolName, args: processedToolArgs, result: toolRes }, null, 2) + "\n", "utf8");
             if (toolName === "exec" && toolRes && typeof toolRes === "object" && "stdout" in toolRes) {
               toolOutputText = String(toolRes.stdout ?? "").trim();
             } else if (typeof toolRes === "string") {
@@ -13973,11 +14731,11 @@ ${combined}`);
               toolOutputText = JSON.stringify(toolRes, null, 2);
             }
           }
-          const defaultNodeOutputRel = import_node_path24.default.join("node-outputs", `${String(nodeIdx).padStart(3, "0")}-${node.id}.json`);
+          const defaultNodeOutputRel = import_node_path27.default.join("node-outputs", `${String(nodeIdx).padStart(3, "0")}-${node.id}.json`);
           const nodeOutputRel = String(node?.output?.path ?? "").trim() || defaultNodeOutputRel;
-          const nodeOutputAbs = import_node_path24.default.resolve(runDir, nodeOutputRel);
-          await ensureDir3(import_node_path24.default.dirname(nodeOutputAbs));
-          await import_promises18.default.writeFile(nodeOutputAbs, JSON.stringify({
+          const nodeOutputAbs = import_node_path27.default.resolve(runDir, nodeOutputRel);
+          await ensureDir3(import_node_path27.default.dirname(nodeOutputAbs));
+          await import_promises22.default.writeFile(nodeOutputAbs, JSON.stringify({
             runId: task2.runId,
             teamId,
             nodeId: node.id,
@@ -13985,26 +14743,26 @@ ${combined}`);
             completedAt: (/* @__PURE__ */ new Date()).toISOString(),
             tool: toolName,
             text: toolOutputText,
-            artifactPath: import_node_path24.default.relative(teamDir, artifactPath)
+            artifactPath: import_node_path27.default.relative(teamDir, artifactPath)
           }, null, 2) + "\n", "utf8");
           const completedTs = (/* @__PURE__ */ new Date()).toISOString();
-          await appendRunLog(runPath, (cur) => ({
+          await appendRunLog(runPath2, (cur) => ({
             ...cur,
             nextNodeIndex: nodeIdx + 1,
             nodeStates: { ...cur.nodeStates ?? {}, [node.id]: { status: "success", ts: completedTs } },
-            events: [...cur.events, { ts: completedTs, type: "node.completed", nodeId: node.id, kind: node.kind, artifactPath: import_node_path24.default.relative(teamDir, artifactPath), nodeOutputPath: import_node_path24.default.relative(teamDir, nodeOutputAbs) }],
-            nodeResults: [...cur.nodeResults ?? [], { nodeId: node.id, kind: node.kind, tool: toolName, artifactPath: import_node_path24.default.relative(teamDir, artifactPath), nodeOutputPath: import_node_path24.default.relative(teamDir, nodeOutputAbs) }]
+            events: [...cur.events, { ts: completedTs, type: "node.completed", nodeId: node.id, kind: node.kind, artifactPath: import_node_path27.default.relative(teamDir, artifactPath), nodeOutputPath: import_node_path27.default.relative(teamDir, nodeOutputAbs) }],
+            nodeResults: [...cur.nodeResults ?? [], { nodeId: node.id, kind: node.kind, tool: toolName, artifactPath: import_node_path27.default.relative(teamDir, artifactPath), nodeOutputPath: import_node_path27.default.relative(teamDir, nodeOutputAbs) }]
           }));
         } catch (e) {
           const errorCategory = classifyError(e);
-          await import_promises18.default.writeFile(artifactPath, JSON.stringify({ ok: false, tool: toolName, error: e.message, errorCategory }, null, 2) + "\n", "utf8");
+          await import_promises22.default.writeFile(artifactPath, JSON.stringify({ ok: false, tool: toolName, error: e.message, errorCategory }, null, 2) + "\n", "utf8");
           const errorTs = (/* @__PURE__ */ new Date()).toISOString();
-          await appendRunLog(runPath, (cur) => ({
+          await appendRunLog(runPath2, (cur) => ({
             ...cur,
             status: "error",
             nodeStates: { ...cur.nodeStates ?? {}, [node.id]: { status: "error", ts: errorTs, errorCategory } },
-            events: [...cur.events, { ts: errorTs, type: "node.error", nodeId: node.id, kind: node.kind, tool: toolName, message: e.message, artifactPath: import_node_path24.default.relative(teamDir, artifactPath), errorCategory }],
-            nodeResults: [...cur.nodeResults ?? [], { nodeId: node.id, kind: node.kind, tool: toolName, error: e.message, artifactPath: import_node_path24.default.relative(teamDir, artifactPath), errorCategory }]
+            events: [...cur.events, { ts: errorTs, type: "node.error", nodeId: node.id, kind: node.kind, tool: toolName, message: e.message, artifactPath: import_node_path27.default.relative(teamDir, artifactPath), errorCategory }],
+            nodeResults: [...cur.nodeResults ?? [], { nodeId: node.id, kind: node.kind, tool: toolName, error: e.message, artifactPath: import_node_path27.default.relative(teamDir, artifactPath), errorCategory }]
           }));
           results.push({ taskId: task2.id, runId: task2.runId, nodeId: task2.nodeId, status: "error", error: e.message, errorCategory });
           continue;
@@ -14026,11 +14784,11 @@ ${combined}`);
         const promptVarsResolved = templateReplace(promptTemplateRaw, vars);
         const prompt = await expandFileIncludes(promptVarsResolved, teamDir);
         const outputRelPath = templateReplace(outputPathRaw, vars);
-        const defaultNodeOutputRel = import_node_path24.default.join("node-outputs", `${String(nodeIdx).padStart(3, "0")}-${node.id}.json`);
+        const defaultNodeOutputRel = import_node_path27.default.join("node-outputs", `${String(nodeIdx).padStart(3, "0")}-${node.id}.json`);
         const nodeOutputRel = String(node?.output?.path ?? "").trim() || defaultNodeOutputRel;
-        const nodeOutputAbs = import_node_path24.default.resolve(runDir, nodeOutputRel);
-        await ensureDir3(import_node_path24.default.dirname(nodeOutputAbs));
-        const mediaDir = outputRelPath ? import_node_path24.default.resolve(runDir, import_node_path24.default.dirname(outputRelPath)) : import_node_path24.default.resolve(runDir, "media");
+        const nodeOutputAbs = import_node_path27.default.resolve(runDir, nodeOutputRel);
+        await ensureDir3(import_node_path27.default.dirname(nodeOutputAbs));
+        const mediaDir = outputRelPath ? import_node_path27.default.resolve(runDir, import_node_path27.default.dirname(outputRelPath)) : import_node_path27.default.resolve(runDir, "media");
         await ensureDir3(mediaDir);
         const promptKey = mediaType === "video" ? "video_prompt" : "image_prompt";
         let text = "";
@@ -14123,7 +14881,7 @@ ${step1Text}` : step1Text;
           const errDetails = e instanceof Error ? { message: e.message, name: e.name, stack: e.stack?.split("\n").slice(0, 5).join(" | ") } : { message: String(e) };
           const errMsg = `Media generation failed for node ${nodeLabel(node)}: ${JSON.stringify(errDetails)}`;
           const errorTs = (/* @__PURE__ */ new Date()).toISOString();
-          await appendRunLog(runPath, (cur) => ({
+          await appendRunLog(runPath2, (cur) => ({
             ...cur,
             status: "error",
             updatedAt: errorTs,
@@ -14147,14 +14905,14 @@ ${step1Text}` : step1Text;
           mediaDir,
           text
         };
-        await import_promises18.default.writeFile(nodeOutputAbs, JSON.stringify(outputObj, null, 2) + "\n", "utf8");
+        await import_promises22.default.writeFile(nodeOutputAbs, JSON.stringify(outputObj, null, 2) + "\n", "utf8");
         const completedTs = (/* @__PURE__ */ new Date()).toISOString();
-        await appendRunLog(runPath, (cur) => ({
+        await appendRunLog(runPath2, (cur) => ({
           ...cur,
           nextNodeIndex: nodeIdx + 1,
           nodeStates: { ...cur.nodeStates ?? {}, [node.id]: { status: "success", ts: completedTs } },
-          events: [...cur.events, { ts: completedTs, type: "node.completed", nodeId: node.id, kind: node.kind, nodeOutputPath: import_node_path24.default.relative(teamDir, nodeOutputAbs) }],
-          nodeResults: [...cur.nodeResults ?? [], { nodeId: node.id, kind: node.kind, mediaType, agentId: agentIdMedia || agentId, nodeOutputPath: import_node_path24.default.relative(teamDir, nodeOutputAbs), bytes: new TextEncoder().encode(text).byteLength }]
+          events: [...cur.events, { ts: completedTs, type: "node.completed", nodeId: node.id, kind: node.kind, nodeOutputPath: import_node_path27.default.relative(teamDir, nodeOutputAbs) }],
+          nodeResults: [...cur.nodeResults ?? [], { nodeId: node.id, kind: node.kind, mediaType, agentId: agentIdMedia || agentId, nodeOutputPath: import_node_path27.default.relative(teamDir, nodeOutputAbs), bytes: new TextEncoder().encode(text).byteLength }]
         }));
       } else if (kind === "handoff") {
         const config = asRecord(node["config"]);
@@ -14180,14 +14938,14 @@ ${step1Text}` : step1Text;
           }
         }
         const targetTeamDir = resolveTeamDir(api, targetTeamId);
-        const targetWorkflowsDir = import_node_path24.default.join(targetTeamDir, "shared-context", "workflows");
+        const targetWorkflowsDir = import_node_path27.default.join(targetTeamDir, "shared-context", "workflows");
         let targetWorkflowFile = "";
         const candidateFiles = [
           `${targetWorkflowId}.json`,
           `${targetWorkflowId}`
         ];
         for (const candidate of candidateFiles) {
-          const candidatePath = import_node_path24.default.join(targetWorkflowsDir, candidate);
+          const candidatePath = import_node_path27.default.join(targetWorkflowsDir, candidate);
           if (await fileExists3(candidatePath)) {
             targetWorkflowFile = candidate;
             break;
@@ -14195,11 +14953,11 @@ ${step1Text}` : step1Text;
         }
         if (!targetWorkflowFile) {
           try {
-            const wfFiles = await import_promises18.default.readdir(targetWorkflowsDir);
+            const wfFiles = await import_promises22.default.readdir(targetWorkflowsDir);
             for (const wf of wfFiles) {
               if (!wf.endsWith(".json")) continue;
               try {
-                const wfPath = import_node_path24.default.join(targetWorkflowsDir, wf);
+                const wfPath = import_node_path27.default.join(targetWorkflowsDir, wf);
                 const wfRaw = await readTextFile(wfPath);
                 const wfParsed = JSON.parse(wfRaw);
                 if (String(wfParsed.id ?? "") === targetWorkflowId || String(wfParsed.name ?? "") === targetWorkflowId) {
@@ -14222,10 +14980,10 @@ ${step1Text}` : step1Text;
           triggerInput
         });
         const handoffMode = asString(config["mode"] ?? "fire-and-forget").trim() || "fire-and-forget";
-        const defaultNodeOutputRel = import_node_path24.default.join("node-outputs", `${String(nodeIdx).padStart(3, "0")}-${node.id}.json`);
+        const defaultNodeOutputRel = import_node_path27.default.join("node-outputs", `${String(nodeIdx).padStart(3, "0")}-${node.id}.json`);
         const nodeOutputRel = String(node?.output?.path ?? "").trim() || defaultNodeOutputRel;
-        const nodeOutputAbs = import_node_path24.default.resolve(runDir, nodeOutputRel);
-        await ensureDir3(import_node_path24.default.dirname(nodeOutputAbs));
+        const nodeOutputAbs = import_node_path27.default.resolve(runDir, nodeOutputRel);
+        await ensureDir3(import_node_path27.default.dirname(nodeOutputAbs));
         if (handoffMode === "wait-for-completion") {
           const waitTimeoutMs = typeof config["waitTimeoutMs"] === "number" ? config["waitTimeoutMs"] : 5 * 60 * 1e3;
           const outputObj = {
@@ -14242,8 +15000,8 @@ ${step1Text}` : step1Text;
               triggerInputKeys: Object.keys(triggerInput)
             }, null, 2)
           };
-          await import_promises18.default.writeFile(nodeOutputAbs, JSON.stringify(outputObj, null, 2) + "\n", "utf8");
-          const handoffWaitDir = import_node_path24.default.join(runDir, "handoff-waits");
+          await import_promises22.default.writeFile(nodeOutputAbs, JSON.stringify(outputObj, null, 2) + "\n", "utf8");
+          const handoffWaitDir = import_node_path27.default.join(runDir, "handoff-waits");
           await ensureDir3(handoffWaitDir);
           const waitMarker = {
             nodeId: node.id,
@@ -14256,13 +15014,13 @@ ${step1Text}` : step1Text;
             timeoutAt: new Date(Date.now() + waitTimeoutMs).toISOString(),
             nodeOutputRel
           };
-          await import_promises18.default.writeFile(
-            import_node_path24.default.join(handoffWaitDir, `${node.id}.json`),
+          await import_promises22.default.writeFile(
+            import_node_path27.default.join(handoffWaitDir, `${node.id}.json`),
             JSON.stringify(waitMarker, null, 2) + "\n",
             "utf8"
           );
           const waitingTs = (/* @__PURE__ */ new Date()).toISOString();
-          await appendRunLog(runPath, (cur) => ({
+          await appendRunLog(runPath2, (cur) => ({
             ...cur,
             status: "waiting_handoff",
             nodeStates: { ...cur.nodeStates ?? {}, [node.id]: { status: "waiting", ts: waitingTs } },
@@ -14283,7 +15041,7 @@ ${step1Text}` : step1Text;
               targetTeamId,
               targetWorkflowId,
               targetRunId: enqueueResult.runId,
-              nodeOutputPath: import_node_path24.default.relative(teamDir, nodeOutputAbs)
+              nodeOutputPath: import_node_path27.default.relative(teamDir, nodeOutputAbs)
             }]
           }));
           results.push({ taskId: task2.id, runId: task2.runId, nodeId: task2.nodeId, status: "waiting_handoff" });
@@ -14304,9 +15062,9 @@ ${step1Text}` : step1Text;
               triggerInputKeys: Object.keys(triggerInput)
             }, null, 2)
           };
-          await import_promises18.default.writeFile(nodeOutputAbs, JSON.stringify(outputObj, null, 2) + "\n", "utf8");
+          await import_promises22.default.writeFile(nodeOutputAbs, JSON.stringify(outputObj, null, 2) + "\n", "utf8");
           const completedTs = (/* @__PURE__ */ new Date()).toISOString();
-          await appendRunLog(runPath, (cur) => ({
+          await appendRunLog(runPath2, (cur) => ({
             ...cur,
             nextNodeIndex: nodeIdx + 1,
             nodeStates: { ...cur.nodeStates ?? {}, [node.id]: { status: "success", ts: completedTs } },
@@ -14318,7 +15076,7 @@ ${step1Text}` : step1Text;
               targetTeamId,
               targetWorkflowId,
               targetRunId: enqueueResult.runId,
-              nodeOutputPath: import_node_path24.default.relative(teamDir, nodeOutputAbs)
+              nodeOutputPath: import_node_path27.default.relative(teamDir, nodeOutputAbs)
             }],
             nodeResults: [...cur.nodeResults ?? [], {
               nodeId: node.id,
@@ -14326,7 +15084,7 @@ ${step1Text}` : step1Text;
               targetTeamId,
               targetWorkflowId,
               targetRunId: enqueueResult.runId,
-              nodeOutputPath: import_node_path24.default.relative(teamDir, nodeOutputAbs)
+              nodeOutputPath: import_node_path27.default.relative(teamDir, nodeOutputAbs)
             }]
           }));
         }
@@ -14348,7 +15106,7 @@ ${step1Text}` : step1Text;
         const k = String(n.kind ?? "");
         if (k !== "start" && k !== "end") break;
         const ts = (/* @__PURE__ */ new Date()).toISOString();
-        await appendRunLog(runPath, (cur) => ({
+        await appendRunLog(runPath2, (cur) => ({
           ...cur,
           nextNodeIndex: enqueueIdx + 1,
           nodeStates: { ...cur.nodeStates ?? {}, [n.id]: { status: "success", ts } },
@@ -14359,7 +15117,7 @@ ${step1Text}` : step1Text;
         enqueueIdx = pickNextRunnableNodeIndex({ workflow, run: updated });
       }
       if (enqueueIdx === null) {
-        await writeRunFile(runPath, (cur) => ({
+        await writeRunFile(runPath2, (cur) => ({
           ...cur,
           updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
           status: "completed",
@@ -14381,7 +15139,7 @@ ${step1Text}` : step1Text;
           nodeId: nextNode.id,
           kind: "execute_node"
         });
-        await writeRunFile(runPath, (cur) => ({
+        await writeRunFile(runPath2, (cur) => ({
           ...cur,
           updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
           status: "waiting_workers",
@@ -14399,7 +15157,7 @@ ${step1Text}` : step1Text;
         nodeId: nextNode.id,
         kind: "execute_node"
       });
-      await writeRunFile(runPath, (cur) => ({
+      await writeRunFile(runPath2, (cur) => ({
         ...cur,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
         status: "waiting_workers",
@@ -14410,7 +15168,7 @@ ${step1Text}` : step1Text;
     } finally {
       if (lockHeld) {
         try {
-          await import_promises18.default.unlink(lockPath);
+          await import_promises22.default.unlink(lockPath);
         } catch {
         }
       }
@@ -14425,46 +15183,61 @@ ${step1Text}` : step1Text;
     await compactQueue(teamDir, agentId);
   } catch {
   }
-  return { ok: true, teamId, agentId, workerId, results };
+  return { ok: true, teamId, agentId, workerId, results, ticketDispatchEnabled: !!ticketPolicy };
+}
+async function enqueueWorkflowRunForHandoff(api, opts) {
+  return withGraphWorkflowAdmission(resolveTeamDir(api, opts.teamId), () => enqueueWorkflowRunForHandoffUnlocked(api, opts));
+}
+async function runWorkflowWorkerTick(api, opts) {
+  return withWorkflowBoardTransaction(resolveTeamDir(api, opts.teamId), () => runWorkflowWorkerTickUnlocked(api, opts));
 }
 
 // src/lib/workflows/workflow-tick.ts
-var import_promises19 = __toESM(require("node:fs/promises"));
-var import_node_path25 = __toESM(require("node:path"));
-var import_node_crypto4 = __toESM(require("node:crypto"));
-async function runWorkflowRunnerTick(api, opts) {
+var import_promises23 = __toESM(require("node:fs/promises"));
+var import_node_path28 = __toESM(require("node:path"));
+var import_node_crypto6 = __toESM(require("node:crypto"));
+async function runWorkflowRunnerTickUnlocked(api, opts) {
   const teamId = String(opts.teamId);
   const teamDir = resolveTeamDir(api, teamId);
-  const sharedContextDir = import_node_path25.default.join(teamDir, "shared-context");
-  const runsDir = import_node_path25.default.join(sharedContextDir, "workflow-runs");
-  const workflowsDir = import_node_path25.default.join(sharedContextDir, "workflows");
+  const sharedContextDir = import_node_path28.default.join(teamDir, "shared-context");
+  const runsDir = import_node_path28.default.join(sharedContextDir, "workflow-runs");
+  const workflowsDir = import_node_path28.default.join(sharedContextDir, "workflows");
   if (!await fileExists3(runsDir)) {
     return { ok: true, teamId, claimed: 0, message: "No workflow-runs directory present." };
   }
   const concurrency = typeof opts.concurrency === "number" && opts.concurrency > 0 ? Math.floor(opts.concurrency) : 1;
   const leaseSeconds = typeof opts.leaseSeconds === "number" && opts.leaseSeconds > 0 ? opts.leaseSeconds : 300;
   const now = Date.now();
-  const entries = await import_promises19.default.readdir(runsDir);
+  let alreadyActive = 0;
+  const entries = await import_promises23.default.readdir(runsDir);
   const candidates = [];
   for (const e of entries) {
-    const abs = import_node_path25.default.join(runsDir, e);
-    let runPath = null;
+    const abs = import_node_path28.default.join(runsDir, e);
+    let runPath2 = null;
     try {
-      const st = await import_promises19.default.stat(abs);
+      const st = await import_promises23.default.stat(abs);
       if (st.isDirectory()) {
-        const p = import_node_path25.default.join(abs, "run.json");
-        if (await fileExists3(p)) runPath = p;
+        const p = import_node_path28.default.join(abs, "run.json");
+        if (await fileExists3(p)) runPath2 = p;
       }
     } catch {
     }
-    if (!runPath) continue;
+    if (!runPath2) continue;
     try {
-      const run = JSON.parse(await readTextFile(runPath));
+      const run = JSON.parse(await readTextFile(runPath2));
+      if (run.kind === "ticket_dispatch") continue;
+      if (run.status === "running" && Date.parse(String(run.claimExpiresAt)) <= now) {
+        run.status = "queued";
+        run.claimedBy = null;
+        run.claimExpiresAt = null;
+        await import_promises23.default.writeFile(runPath2, JSON.stringify(run, null, 2));
+      }
+      if (["running", "waiting_workers"].includes(run.status)) alreadyActive++;
       if (run.status !== "queued") continue;
       const exp = run.claimExpiresAt ? Date.parse(String(run.claimExpiresAt)) : 0;
       const claimed2 = !!run.claimedBy && exp > now;
       if (claimed2) continue;
-      candidates.push({ file: runPath, run });
+      candidates.push({ file: runPath2, run });
     } catch {
     }
   }
@@ -14478,15 +15251,15 @@ async function runWorkflowRunnerTick(api, opts) {
     return String(a.run.createdAt).localeCompare(String(b.run.createdAt));
   });
   const runnerIdBase = `workflow-runner:${process.pid}`;
-  async function tryClaim(runPath) {
-    const raw = await readTextFile(runPath);
+  async function tryClaim(runPath2) {
+    const raw = await readTextFile(runPath2);
     const cur = JSON.parse(raw);
     if (cur.status !== "queued") return null;
     const exp = cur.claimExpiresAt ? Date.parse(String(cur.claimExpiresAt)) : 0;
     const claimed2 = !!cur.claimedBy && exp > Date.now();
     if (claimed2) return null;
     const claimExpiresAt = new Date(Date.now() + leaseSeconds * 1e3).toISOString();
-    const claimedBy = `${runnerIdBase}:${import_node_crypto4.default.randomBytes(3).toString("hex")}`;
+    const claimedBy = `${runnerIdBase}:${import_node_crypto6.default.randomBytes(3).toString("hex")}`;
     const next = {
       ...cur,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -14495,21 +15268,21 @@ async function runWorkflowRunnerTick(api, opts) {
       claimExpiresAt,
       events: [...cur.events ?? [], { ts: (/* @__PURE__ */ new Date()).toISOString(), type: "run.claimed", claimedBy, claimExpiresAt }]
     };
-    await import_promises19.default.writeFile(runPath, JSON.stringify(next, null, 2), "utf8");
+    await import_promises23.default.writeFile(runPath2, JSON.stringify(next, null, 2), "utf8");
     return next;
   }
   const claimed = [];
   for (const c of candidates) {
-    if (claimed.length >= concurrency) break;
+    if (claimed.length >= Math.max(0, concurrency - alreadyActive)) break;
     const run = await tryClaim(c.file);
     if (run) claimed.push({ file: c.file, run });
   }
   if (!claimed.length) {
     return { ok: true, teamId, claimed: 0, message: "No queued runs available (raced on claim)." };
   }
-  async function execClaimed(runPath, run) {
+  async function execClaimed(runPath2, run) {
     const workflowFile = String(run.workflow.file);
-    const workflowPath = import_node_path25.default.join(workflowsDir, workflowFile);
+    const workflowPath = import_node_path28.default.join(workflowsDir, workflowFile);
     const workflowRaw = await readTextFile(workflowPath);
     const workflow = normalizeWorkflow(JSON.parse(workflowRaw));
     try {
@@ -14520,7 +15293,7 @@ async function runWorkflowRunnerTick(api, opts) {
         const k = String(n.kind ?? "");
         if (k !== "start" && k !== "end") break;
         const ts = (/* @__PURE__ */ new Date()).toISOString();
-        await appendRunLog(runPath, (cur) => ({
+        await appendRunLog(runPath2, (cur) => ({
           ...cur,
           nextNodeIndex: idx + 1,
           nodeStates: { ...cur.nodeStates ?? {}, [n.id]: { status: "success", ts } },
@@ -14531,7 +15304,7 @@ async function runWorkflowRunnerTick(api, opts) {
         idx = pickNextRunnableNodeIndex({ workflow, run: runCur });
       }
       if (idx === null) {
-        await writeRunFile(runPath, (cur) => ({
+        await writeRunFile(runPath2, (cur) => ({
           ...cur,
           updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
           status: "completed",
@@ -14545,13 +15318,13 @@ async function runWorkflowRunnerTick(api, opts) {
       const node = workflow.nodes[idx];
       const assignedAgentId = String(node?.assignedTo?.agentId ?? "").trim();
       if (!assignedAgentId) throw new Error(`Node ${node.id} missing assignedTo.agentId (required for pull-based execution)`);
-      await enqueueTask(teamDir, assignedAgentId, {
+      if (!await hasPendingTaskFor(teamDir, assignedAgentId, { runId: run.runId, nodeId: node.id })) await enqueueTask(teamDir, assignedAgentId, {
         teamId,
         runId: run.runId,
         nodeId: node.id,
         kind: "execute_node"
       });
-      await writeRunFile(runPath, (cur) => ({
+      await writeRunFile(runPath2, (cur) => ({
         ...cur,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
         status: "waiting_workers",
@@ -14562,7 +15335,7 @@ async function runWorkflowRunnerTick(api, opts) {
       }));
       return { runId: run.runId, status: "waiting_workers" };
     } catch (e) {
-      await writeRunFile(runPath, (cur) => ({
+      await writeRunFile(runPath2, (cur) => ({
         ...cur,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
         status: "error",
@@ -14576,25 +15349,34 @@ async function runWorkflowRunnerTick(api, opts) {
   const results = await Promise.all(claimed.map((c) => execClaimed(c.file, c.run)));
   return { ok: true, teamId, claimed: claimed.length, results };
 }
+async function runWorkflowRunnerTick(api, opts) {
+  const root = resolveTeamDir(api, opts.teamId);
+  return withWorkflowSchedulerLock(root, async () => {
+    const tickets2 = await reconcileTicketDispatch(root, opts.teamId);
+    if (tickets2.enabled) return { ok: true, teamId: opts.teamId, claimed: 0, tickets: tickets2 };
+    const result = await runWorkflowRunnerTickUnlocked(api, opts);
+    return { ...result, tickets: tickets2 };
+  });
+}
 
 // src/lib/workflows/workflow-approvals.ts
-var import_promises20 = __toESM(require("node:fs/promises"));
-var import_node_path26 = __toESM(require("node:path"));
+var import_promises24 = __toESM(require("node:fs/promises"));
+var import_node_path29 = __toESM(require("node:path"));
 async function approvalsPathFor(teamDir, runId) {
-  const runsDir = import_node_path26.default.join(teamDir, "shared-context", "workflow-runs");
-  return import_node_path26.default.join(runsDir, runId, "approvals", "approval.json");
+  const runsDir = import_node_path29.default.join(teamDir, "shared-context", "workflow-runs");
+  return import_node_path29.default.join(runsDir, runId, "approvals", "approval.json");
 }
-async function pollWorkflowApprovals(api, opts) {
+async function pollWorkflowApprovalsUnlocked(api, opts) {
   const teamId = String(opts.teamId);
   const teamDir = resolveTeamDir(api, teamId);
-  const runsDir = import_node_path26.default.join(teamDir, "shared-context", "workflow-runs");
+  const runsDir = import_node_path29.default.join(teamDir, "shared-context", "workflow-runs");
   if (!await fileExists3(runsDir)) {
     return { ok: true, teamId, polled: 0, resumed: 0, skipped: 0, message: "No workflow-runs directory present." };
   }
   const approvalPaths = [];
-  const entries = await import_promises20.default.readdir(runsDir);
+  const entries = await import_promises24.default.readdir(runsDir);
   for (const e of entries) {
-    const p = import_node_path26.default.join(runsDir, e, "approvals", "approval.json");
+    const p = import_node_path29.default.join(runsDir, e, "approvals", "approval.json");
     if (await fileExists3(p)) approvalPaths.push(p);
   }
   const limitedPaths = approvalPaths.slice(0, typeof opts.limit === "number" && opts.limit > 0 ? opts.limit : void 0);
@@ -14610,7 +15392,7 @@ async function pollWorkflowApprovals(api, opts) {
       approval = await readJsonFile2(approvalPath);
     } catch (e) {
       skipped++;
-      results.push({ runId: import_node_path26.default.basename(import_node_path26.default.dirname(import_node_path26.default.dirname(approvalPath))), status: "unknown", action: "error", message: `Failed to parse: ${e.message}` });
+      results.push({ runId: import_node_path29.default.basename(import_node_path29.default.dirname(import_node_path29.default.dirname(approvalPath))), status: "unknown", action: "error", message: `Failed to parse: ${e.message}` });
       continue;
     }
     if (approval.status === "pending") {
@@ -14632,7 +15414,7 @@ async function pollWorkflowApprovals(api, opts) {
         resumedAt: (/* @__PURE__ */ new Date()).toISOString(),
         resumedStatus: String(res.status ?? "ok")
       };
-      await import_promises20.default.writeFile(approvalPath, JSON.stringify(next, null, 2), "utf8");
+      await import_promises24.default.writeFile(approvalPath, JSON.stringify(next, null, 2), "utf8");
     } catch (e) {
       results.push({ runId: approval.runId, status: approval.status, action: "error", message: e.message });
       const next = {
@@ -14641,18 +15423,18 @@ async function pollWorkflowApprovals(api, opts) {
         resumedStatus: "error",
         resumeError: e.message
       };
-      await import_promises20.default.writeFile(approvalPath, JSON.stringify(next, null, 2), "utf8");
+      await import_promises24.default.writeFile(approvalPath, JSON.stringify(next, null, 2), "utf8");
     }
   }
   return { ok: true, teamId, polled: limitedPaths.length, resumed, skipped, results };
 }
-async function approveWorkflowRun(api, opts) {
+async function approveWorkflowRunUnlocked(api, opts) {
   const teamId = String(opts.teamId);
   const runId = String(opts.runId);
   const teamDir = resolveTeamDir(api, teamId);
   const approvalPath = await approvalsPathFor(teamDir, runId);
   if (!await fileExists3(approvalPath)) {
-    throw new Error(`Approval file not found for runId=${runId}: ${import_node_path26.default.relative(teamDir, approvalPath)}`);
+    throw new Error(`Approval file not found for runId=${runId}: ${import_node_path29.default.relative(teamDir, approvalPath)}`);
   }
   const raw = await readTextFile(approvalPath);
   const cur = JSON.parse(raw);
@@ -14662,16 +15444,16 @@ async function approveWorkflowRun(api, opts) {
     decidedAt: (/* @__PURE__ */ new Date()).toISOString(),
     ...opts.note ? { note: String(opts.note) } : {}
   };
-  await import_promises20.default.writeFile(approvalPath, JSON.stringify(next, null, 2), "utf8");
-  return { ok: true, runId, status: next.status, approvalFile: import_node_path26.default.relative(teamDir, approvalPath) };
+  await import_promises24.default.writeFile(approvalPath, JSON.stringify(next, null, 2), "utf8");
+  return { ok: true, runId, status: next.status, approvalFile: import_node_path29.default.relative(teamDir, approvalPath) };
 }
-async function resumeWorkflowRun(api, opts) {
+async function resumeWorkflowRunUnlocked(api, opts) {
   const teamId = String(opts.teamId);
   const runId = String(opts.runId);
   const teamDir = resolveTeamDir(api, teamId);
-  const sharedContextDir = import_node_path26.default.join(teamDir, "shared-context");
-  const runsDir = import_node_path26.default.join(sharedContextDir, "workflow-runs");
-  const workflowsDir = import_node_path26.default.join(sharedContextDir, "workflows");
+  const sharedContextDir = import_node_path29.default.join(teamDir, "shared-context");
+  const runsDir = import_node_path29.default.join(sharedContextDir, "workflow-runs");
+  const workflowsDir = import_node_path29.default.join(sharedContextDir, "workflows");
   const loaded = await loadRunFile(teamDir, runsDir, runId);
   const runLogPath = loaded.path;
   const runLog = loaded.run;
@@ -14682,17 +15464,17 @@ async function resumeWorkflowRun(api, opts) {
     throw new Error(`Run is not awaiting approval (status=${runLog.status}).`);
   }
   const workflowFile = String(runLog.workflow.file);
-  const workflowPath = import_node_path26.default.join(workflowsDir, workflowFile);
+  const workflowPath = import_node_path29.default.join(workflowsDir, workflowFile);
   const workflowRaw = await readTextFile(workflowPath);
   const workflow = normalizeWorkflow(JSON.parse(workflowRaw));
   const approvalPath = await approvalsPathFor(teamDir, runId);
-  if (!await fileExists3(approvalPath)) throw new Error(`Missing approval file: ${import_node_path26.default.relative(teamDir, approvalPath)}`);
+  if (!await fileExists3(approvalPath)) throw new Error(`Missing approval file: ${import_node_path29.default.relative(teamDir, approvalPath)}`);
   const approvalRaw = await readTextFile(approvalPath);
   const approval = JSON.parse(approvalRaw);
   if (approval.status === "pending") {
-    throw new Error(`Approval still pending. Update ${import_node_path26.default.relative(teamDir, approvalPath)} first.`);
+    throw new Error(`Approval still pending. Update ${import_node_path29.default.relative(teamDir, approvalPath)} first.`);
   }
-  const ticketPath = import_node_path26.default.join(teamDir, runLog.ticket.file);
+  const ticketPath = import_node_path29.default.join(teamDir, runLog.ticket.file);
   const approvalIdx = workflow.nodes.findIndex((n) => n.kind === "human_approval" && String(n.id) === String(approval.nodeId));
   if (approvalIdx < 0) throw new Error(`Approval node not found in workflow: nodeId=${approval.nodeId}`);
   if (approval.status === "rejected") {
@@ -14740,15 +15522,15 @@ async function resumeWorkflowRun(api, opts) {
       };
     });
     try {
-      const runPath = runLogPath;
-      const runDir = import_node_path26.default.dirname(runPath);
-      const lockDir = import_node_path26.default.join(runDir, "locks");
+      const runPath2 = runLogPath;
+      const runDir = import_node_path29.default.dirname(runPath2);
+      const lockDir = import_node_path29.default.join(runDir, "locks");
       for (let i = reviseIdx; i < (workflow.nodes?.length ?? 0); i++) {
         const id = String(workflow.nodes[i]?.id ?? "").trim();
         if (!id) continue;
-        const lp = import_node_path26.default.join(lockDir, `${id}.lock`);
+        const lp = import_node_path29.default.join(lockDir, `${id}.lock`);
         try {
-          await import_promises20.default.unlink(lp);
+          await import_promises24.default.unlink(lp);
         } catch {
         }
       }
@@ -14819,37 +15601,46 @@ async function resumeWorkflowRun(api, opts) {
   }));
   return { ok: true, runId, status: "waiting_workers", ticketPath, runLogPath };
 }
+async function pollWorkflowApprovals(api, opts) {
+  return withGraphWorkflowAdmission(resolveTeamDir(api, opts.teamId), () => pollWorkflowApprovalsUnlocked(api, opts));
+}
+async function approveWorkflowRun(api, opts) {
+  return withGraphWorkflowAdmission(resolveTeamDir(api, opts.teamId), () => approveWorkflowRunUnlocked(api, opts));
+}
+async function resumeWorkflowRun(api, opts) {
+  return withGraphWorkflowAdmission(resolveTeamDir(api, opts.teamId), () => resumeWorkflowRunUnlocked(api, opts));
+}
 
 // src/lib/workflows/workflow-runner.ts
-async function enqueueWorkflowRun(api, opts) {
+async function enqueueWorkflowRunUnlocked(api, opts) {
   const teamId = String(opts.teamId);
   const teamDir = resolveTeamDir(api, teamId);
-  const sharedContextDir = import_node_path27.default.join(teamDir, "shared-context");
-  const workflowsDir = import_node_path27.default.join(sharedContextDir, "workflows");
-  const runsDir = import_node_path27.default.join(sharedContextDir, "workflow-runs");
-  const workflowPath = import_node_path27.default.join(workflowsDir, opts.workflowFile);
+  const sharedContextDir = import_node_path30.default.join(teamDir, "shared-context");
+  const workflowsDir = import_node_path30.default.join(sharedContextDir, "workflows");
+  const runsDir = import_node_path30.default.join(sharedContextDir, "workflow-runs");
+  const workflowPath = import_node_path30.default.join(workflowsDir, opts.workflowFile);
   const raw = await readTextFile(workflowPath);
   const workflow = normalizeWorkflow(JSON.parse(raw));
   if (!workflow.nodes?.length) throw new Error("Workflow has no nodes");
   const firstLaneRaw = String(workflow.nodes.find((n) => n?.config && typeof n.config === "object" && "lane" in n.config)?.config?.lane ?? "backlog");
   assertLane(firstLaneRaw);
   const initialLane = firstLaneRaw;
-  const runId = `${isoCompact()}-${import_node_crypto5.default.randomBytes(4).toString("hex")}`;
+  const runId = `${isoCompact()}-${import_node_crypto7.default.randomBytes(4).toString("hex")}`;
   await ensureDir3(runsDir);
-  const runDir = import_node_path27.default.join(runsDir, runId);
+  const runDir = import_node_path30.default.join(runsDir, runId);
   await ensureDir3(runDir);
   await Promise.all([
-    ensureDir3(import_node_path27.default.join(runDir, "node-outputs")),
-    ensureDir3(import_node_path27.default.join(runDir, "artifacts")),
-    ensureDir3(import_node_path27.default.join(runDir, "approvals"))
+    ensureDir3(import_node_path30.default.join(runDir, "node-outputs")),
+    ensureDir3(import_node_path30.default.join(runDir, "artifacts")),
+    ensureDir3(import_node_path30.default.join(runDir, "approvals"))
   ]);
-  const runLogPath = import_node_path27.default.join(runDir, "run.json");
+  const runLogPath = import_node_path30.default.join(runDir, "run.json");
   const ticketNum = await nextTicketNumber(teamDir);
-  const slug = `workflow-run-${(workflow.id ?? import_node_path27.default.basename(opts.workflowFile, import_node_path27.default.extname(opts.workflowFile))).replace(/[^a-z0-9-]+/gi, "-").toLowerCase()}`;
+  const slug = `workflow-run-${(workflow.id ?? import_node_path30.default.basename(opts.workflowFile, import_node_path30.default.extname(opts.workflowFile))).replace(/[^a-z0-9-]+/gi, "-").toLowerCase()}`;
   const ticketFile = `${ticketNum}-${slug}.md`;
-  const laneDir2 = import_node_path27.default.join(teamDir, "work", initialLane);
+  const laneDir2 = import_node_path30.default.join(teamDir, "work", initialLane);
   await ensureDir3(laneDir2);
-  const ticketPath = import_node_path27.default.join(laneDir2, ticketFile);
+  const ticketPath = import_node_path30.default.join(laneDir2, ticketFile);
   const header = `# ${ticketNum} \u2014 Workflow run: ${workflow.name ?? workflow.id ?? opts.workflowFile}
 
 `;
@@ -14859,9 +15650,9 @@ async function enqueueWorkflowRun(api, opts) {
     `Status: ${laneToStatus(initialLane)}`,
     `
 ## Run`,
-    `- workflow: ${import_node_path27.default.relative(teamDir, workflowPath)}`,
-    `- run dir: ${import_node_path27.default.relative(teamDir, import_node_path27.default.dirname(runLogPath))}`,
-    `- run file: ${import_node_path27.default.relative(teamDir, runLogPath)}`,
+    `- workflow: ${import_node_path30.default.relative(teamDir, workflowPath)}`,
+    `- run dir: ${import_node_path30.default.relative(teamDir, import_node_path30.default.dirname(runLogPath))}`,
+    `- run file: ${import_node_path30.default.relative(teamDir, runLogPath)}`,
     `- trigger: ${opts.trigger?.kind ?? "manual"}${opts.trigger?.at ? ` @ ${opts.trigger.at}` : ""}`,
     `- runId: ${runId}`,
     `
@@ -14877,7 +15668,7 @@ async function enqueueWorkflowRun(api, opts) {
     updatedAt: createdAt,
     teamId,
     workflow: { file: opts.workflowFile, id: workflow.id ?? null, name: workflow.name ?? null },
-    ticket: { file: import_node_path27.default.relative(teamDir, ticketPath), number: ticketNum, lane: initialLane },
+    ticket: { file: import_node_path30.default.relative(teamDir, ticketPath), number: ticketNum, lane: initialLane },
     trigger,
     ...opts.triggerInput && Object.keys(opts.triggerInput).length > 0 ? { triggerInput: opts.triggerInput } : {},
     status: "queued",
@@ -14889,8 +15680,8 @@ async function enqueueWorkflowRun(api, opts) {
     nodeResults: []
   };
   await Promise.all([
-    import_promises21.default.writeFile(ticketPath, md, "utf8"),
-    import_promises21.default.writeFile(runLogPath, JSON.stringify(initialLog, null, 2), "utf8")
+    import_promises25.default.writeFile(ticketPath, md, "utf8"),
+    import_promises25.default.writeFile(runLogPath, JSON.stringify(initialLog, null, 2), "utf8")
   ]);
   return {
     ok: true,
@@ -14904,44 +15695,44 @@ async function enqueueWorkflowRun(api, opts) {
     status: "queued"
   };
 }
-async function runWorkflowRunnerOnce(api, opts) {
+async function runWorkflowRunnerOnceUnlocked(api, opts) {
   const teamId = String(opts.teamId);
   const teamDir = resolveTeamDir(api, teamId);
-  const sharedContextDir = import_node_path27.default.join(teamDir, "shared-context");
-  const runsDir = import_node_path27.default.join(sharedContextDir, "workflow-runs");
-  const workflowsDir = import_node_path27.default.join(sharedContextDir, "workflows");
+  const sharedContextDir = import_node_path30.default.join(teamDir, "shared-context");
+  const runsDir = import_node_path30.default.join(sharedContextDir, "workflow-runs");
+  const workflowsDir = import_node_path30.default.join(sharedContextDir, "workflows");
   if (!await fileExists3(runsDir)) {
     return { ok: true, teamId, claimed: 0, message: "No workflow-runs directory present." };
   }
   const leaseSeconds = typeof opts.leaseSeconds === "number" && opts.leaseSeconds > 0 ? opts.leaseSeconds : 60;
   const now = Date.now();
-  const entries = await import_promises21.default.readdir(runsDir);
+  const entries = await import_promises25.default.readdir(runsDir);
   const candidates = [];
   for (const e of entries) {
-    const abs = import_node_path27.default.join(runsDir, e);
-    let runPath = null;
+    const abs = import_node_path30.default.join(runsDir, e);
+    let runPath2 = null;
     try {
-      const st = await import_promises21.default.stat(abs);
+      const st = await import_promises25.default.stat(abs);
       if (st.isDirectory()) {
-        const p = import_node_path27.default.join(abs, "run.json");
-        if (await fileExists3(p)) runPath = p;
+        const p = import_node_path30.default.join(abs, "run.json");
+        if (await fileExists3(p)) runPath2 = p;
       }
     } catch {
     }
-    if (!runPath) continue;
+    if (!runPath2) continue;
     try {
-      const run = JSON.parse(await readTextFile(runPath));
+      const run = JSON.parse(await readTextFile(runPath2));
       if (run.status !== "queued") continue;
       const exp = run.claimExpiresAt ? Date.parse(String(run.claimExpiresAt)) : 0;
       const claimed = !!run.claimedBy && exp > now;
       if (claimed) continue;
-      candidates.push({ file: runPath, run });
+      candidates.push({ file: runPath2, run });
     } catch {
     }
   }
   const targetRunId = opts.runId?.trim();
   if (targetRunId) {
-    const match = candidates.filter((c) => import_node_path27.default.basename(import_node_path27.default.dirname(c.file)) === targetRunId);
+    const match = candidates.filter((c) => import_node_path30.default.basename(import_node_path30.default.dirname(c.file)) === targetRunId);
     candidates.length = 0;
     candidates.push(...match);
   }
@@ -14966,7 +15757,7 @@ async function runWorkflowRunnerOnce(api, opts) {
     events: [...cur.events, { ts: (/* @__PURE__ */ new Date()).toISOString(), type: "run.claimed", claimedBy: runnerId, claimExpiresAt }]
   }));
   const workflowFile = String(chosen.run.workflow.file);
-  const workflowPath = import_node_path27.default.join(workflowsDir, workflowFile);
+  const workflowPath = import_node_path30.default.join(workflowsDir, workflowFile);
   const workflowRaw = await readTextFile(workflowPath);
   const workflow = normalizeWorkflow(JSON.parse(workflowRaw));
   try {
@@ -15029,6 +15820,13 @@ async function runWorkflowRunnerOnce(api, opts) {
     }));
     throw e;
   }
+}
+async function runWorkflowRunnerOnce(api, opts) {
+  const root = resolveTeamDir(api, opts.teamId);
+  return withGraphWorkflowAdmission(root, () => runWorkflowRunnerOnceUnlocked(api, opts));
+}
+async function enqueueWorkflowRun(api, opts) {
+  return withGraphWorkflowAdmission(resolveTeamDir(api, opts.teamId), () => enqueueWorkflowRunUnlocked(api, opts));
 }
 
 // src/handlers/workflows.ts
@@ -15108,13 +15906,13 @@ async function handleMediaDriversList() {
 init_recipes();
 
 // src/lib/cleanup-workspaces.ts
-var import_promises22 = __toESM(require("node:fs/promises"));
-var import_node_path28 = __toESM(require("node:path"));
+var import_promises26 = __toESM(require("node:fs/promises"));
+var import_node_path31 = __toESM(require("node:path"));
 var DEFAULT_ALLOWED_PREFIXES = ["smoke-", "qa-", "tmp-", "test-"];
 var DEFAULT_PROTECTED_TEAM_IDS = ["development-team"];
 async function isDir(p) {
   try {
-    const st = await import_promises22.default.stat(p);
+    const st = await import_promises26.default.stat(p);
     return st.isDirectory();
   } catch {
     return false;
@@ -15122,7 +15920,7 @@ async function isDir(p) {
 }
 async function isSymlink(p) {
   try {
-    const st = await import_promises22.default.lstat(p);
+    const st = await import_promises26.default.lstat(p);
     return st.isSymbolicLink();
   } catch {
     return false;
@@ -15145,13 +15943,13 @@ function isEligibleTeamId(opts) {
   return { ok: true };
 }
 async function planWorkspaceCleanup(opts) {
-  const rootDir = import_node_path28.default.resolve(opts.rootDir);
+  const rootDir = import_node_path31.default.resolve(opts.rootDir);
   const prefixes = opts.prefixes?.length ? opts.prefixes : [...DEFAULT_ALLOWED_PREFIXES];
   const protectedTeamIds = opts.protectedTeamIds?.length ? opts.protectedTeamIds : [...DEFAULT_PROTECTED_TEAM_IDS];
   const decisions = [];
   let entries = [];
   try {
-    entries = await import_promises22.default.readdir(rootDir);
+    entries = await import_promises26.default.readdir(rootDir);
   } catch (e) {
     return {
       rootDir,
@@ -15169,7 +15967,7 @@ async function planWorkspaceCleanup(opts) {
   }
   for (const dirName of entries) {
     if (!dirName.startsWith("workspace-")) continue;
-    const absPath = import_node_path28.default.join(rootDir, dirName);
+    const absPath = import_node_path31.default.join(rootDir, dirName);
     if (!await isDir(absPath)) continue;
     const teamId = parseTeamIdFromWorkspaceDirName(dirName);
     if (!teamId) {
@@ -15180,9 +15978,9 @@ async function planWorkspaceCleanup(opts) {
       decisions.push({ kind: "skip", teamId, dirName, absPath, reason: "refusing to operate on symlink" });
       continue;
     }
-    const real = await import_promises22.default.realpath(absPath);
-    const rootReal = await import_promises22.default.realpath(rootDir);
-    if (!real.startsWith(rootReal + import_node_path28.default.sep) && real !== rootReal) {
+    const real = await import_promises26.default.realpath(absPath);
+    const rootReal = await import_promises26.default.realpath(rootDir);
+    if (!real.startsWith(rootReal + import_node_path31.default.sep) && real !== rootReal) {
       decisions.push({ kind: "skip", teamId, dirName, absPath, reason: "resolved path escapes rootDir" });
       continue;
     }
@@ -15212,7 +16010,7 @@ async function executeWorkspaceCleanup(plan, opts) {
   const deleteErrors = [];
   for (const c of candidates) {
     try {
-      await import_promises22.default.rm(c.absPath, { recursive: true, force: true });
+      await import_promises26.default.rm(c.absPath, { recursive: true, force: true });
       deleted.push(c.absPath);
     } catch (e) {
       deleteErrors.push({ path: c.absPath, error: e instanceof Error ? e.message : String(e) });
@@ -15230,7 +16028,7 @@ async function executeWorkspaceCleanup(plan, opts) {
 }
 
 // index.ts
-function isRecord3(v) {
+function isRecord4(v) {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
 function emitJson(payload) {
@@ -15240,9 +16038,9 @@ function asString3(v, fallback = "") {
   return typeof v === "string" ? v : v == null ? fallback : String(v);
 }
 function extractEventText(evt, ctx, metadata) {
-  const msg = isRecord3(evt["message"]) ? evt["message"] : {};
+  const msg = isRecord4(evt["message"]) ? evt["message"] : {};
   const parts = Array.isArray(msg["content"]) ? msg["content"] : [];
-  const texts = parts.map((part) => isRecord3(part) ? asString3(part["text"]).trim() : "").filter(Boolean);
+  const texts = parts.map((part) => isRecord4(part) ? asString3(part["text"]).trim() : "").filter(Boolean);
   if (texts.length) return texts.join("\n").trim();
   const direct = [
     evt["content"],
@@ -15298,16 +16096,16 @@ var recipesPlugin = {
   register(api) {
     const approvalReplyHandler = async (evt, ctx) => {
       try {
-        const e = isRecord3(evt) ? evt : {};
-        const c = isRecord3(ctx) ? ctx : {};
-        const metadata = isRecord3(e["metadata"]) ? e["metadata"] : {};
+        const e = isRecord4(evt) ? evt : {};
+        const c = isRecord4(ctx) ? ctx : {};
+        const metadata = isRecord4(e["metadata"]) ? e["metadata"] : {};
         const text = extractEventText(e, c, metadata);
         if (!text) return;
         const reply = parseApprovalReply(text);
         if (!reply) return;
         const workspaceRoot = resolveCanonicalWorkspaceRoot(api);
-        const parent = import_node_path29.default.resolve(workspaceRoot, "..");
-        const roots = Array.from(/* @__PURE__ */ new Set([parent, workspaceRoot, import_node_path29.default.join(workspaceRoot, "workspace")]));
+        const parent = import_node_path32.default.resolve(workspaceRoot, "..");
+        const roots = Array.from(/* @__PURE__ */ new Set([parent, workspaceRoot, import_node_path32.default.join(workspaceRoot, "workspace")]));
         const channelHints = [
           c["channelId"],
           c["channel"],
@@ -15329,27 +16127,27 @@ var recipesPlugin = {
         const teamDirs = [];
         for (const root of roots) {
           try {
-            const entries = await import_promises23.default.readdir(root, { withFileTypes: true });
+            const entries = await import_promises27.default.readdir(root, { withFileTypes: true });
             for (const d of entries) {
-              if (d.isDirectory() && d.name.startsWith("workspace-")) teamDirs.push(import_node_path29.default.join(root, d.name));
+              if (d.isDirectory() && d.name.startsWith("workspace-")) teamDirs.push(import_node_path32.default.join(root, d.name));
             }
           } catch {
           }
         }
         let found = null;
         for (const teamDir of teamDirs) {
-          const teamId = import_node_path29.default.basename(teamDir).replace(/^workspace-/, "");
-          const runsDir = import_node_path29.default.join(teamDir, "shared-context", "workflow-runs");
+          const teamId = import_node_path32.default.basename(teamDir).replace(/^workspace-/, "");
+          const runsDir = import_node_path32.default.join(teamDir, "shared-context", "workflow-runs");
           let runIds = [];
           try {
-            runIds = (await import_promises23.default.readdir(runsDir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
+            runIds = (await import_promises27.default.readdir(runsDir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
           } catch {
             continue;
           }
           for (const runId of runIds) {
-            const approvalPath = import_node_path29.default.join(runsDir, runId, "approvals", "approval.json");
+            const approvalPath = import_node_path32.default.join(runsDir, runId, "approvals", "approval.json");
             try {
-              const raw = await import_promises23.default.readFile(approvalPath, "utf8");
+              const raw = await import_promises27.default.readFile(approvalPath, "utf8");
               const a = JSON.parse(raw);
               if (String(a?.code ?? "").trim().toUpperCase() === code && String(a?.status ?? "") === "pending") {
                 found = { teamId: String(a?.teamId ?? teamId), runId: String(a?.runId ?? runId), approvalPath };
@@ -15460,7 +16258,7 @@ var recipesPlugin = {
           "List (dry-run, default) or delete (with --yes) temporary test/scaffold team workspaces under your OpenClaw home directory"
         ).option("--yes", "Actually delete eligible workspaces").option("--prefix <prefix>", "Allowed team id prefix (repeatable)", (v, acc) => [...acc ?? [], v], []).option("--json", "Output JSON").action(async (options) => {
           const workspaceRoot = resolveWorkspaceRoot(api);
-          const rootDir = import_node_path29.default.resolve(workspaceRoot, "..");
+          const rootDir = import_node_path32.default.resolve(workspaceRoot, "..");
           const prefixes = Array.isArray(options.prefix) && options.prefix.length ? options.prefix : void 0;
           const plan = await planWorkspaceCleanup({ rootDir, prefixes });
           const yes = !!options.yes;
@@ -15613,6 +16411,9 @@ var recipesPlugin = {
             console.error("Restart required: openclaw gateway restart");
           }
         });
+        cmd.command("ticket-service").description("Capability-gated optimistic ticket mutations under the shared board lock").requiredOption("--team-id <teamId>", "Team id").requiredOption("--contract <contract>", "Required: ticket-mutation-v1").requiredOption("--request-json <json>", "Bounded JSON request; no direct mutation fallback").action(async (options) => {
+          console.log(JSON.stringify(await handleTicketService(api, options), null, 2));
+        });
         cmd.command("tickets").description("List tickets for a team (backlog / in-progress / testing / done)").requiredOption("--team-id <teamId>", "Team id").option("--json", "Output JSON").action(async (options) => {
           if (!options.teamId) throw new Error("--team-id is required");
           const out = await handleTickets(api, { teamId: options.teamId });
@@ -15647,13 +16448,16 @@ ${label} (${items.length})`);
           });
           console.log(JSON.stringify(res, null, 2));
         });
-        workflows.command("runner-tick").description("Claim and execute up to N queued workflow runs in parallel (cron-friendly)").requiredOption("--team-id <teamId>", "Team id (workspace-<teamId>)").option("--concurrency <n>", "Max parallel active executions", (v) => Number(v)).option("--lease-seconds <n>", "Lease duration in seconds", (v) => Number(v)).action(async (options) => {
+        workflows.command("runner-tick").description("Admit eligible ticket scopes and schedule queued workflow nodes (no agent launch)").requiredOption("--team-id <teamId>", "Team id (workspace-<teamId>)").option("--concurrency <n>", "Max parallel active executions", (v) => Number(v)).option("--lease-seconds <n>", "Lease duration in seconds", (v) => Number(v)).action(async (options) => {
           const res = await handleWorkflowsRunnerTick(api, {
             teamId: String(options.teamId ?? ""),
             concurrency: typeof options.concurrency === "number" ? options.concurrency : void 0,
             leaseSeconds: typeof options.leaseSeconds === "number" ? options.leaseSeconds : void 0
           });
           console.log(JSON.stringify(res, null, 2));
+        });
+        workflows.command("ticket-result").description("Acknowledge first action, renew, or finish an admitted ticket scope (never closes ticket)").requiredOption("--team-id <teamId>", "Team id").requiredOption("--run-id <runId>", "Ticket dispatch run").requiredOption("--claim-token <token>", "Token returned by worker-tick").requiredOption("--outcome <outcome>", "started|renew|completed|blocked|failed").requiredOption("--evidence <text>", "Concrete first action or outcome evidence").action(async (options) => {
+          console.log(JSON.stringify(await recordTicketDispatchResult(api, options), null, 2));
         });
         workflows.command("worker-tick").description("Dequeue and execute up to N per-agent workflow tasks (pull-based worker)").requiredOption("--team-id <teamId>", "Team id (workspace-<teamId>)").requiredOption("--agent-id <agentId>", "Agent id (queue file name under shared-context/workflow-queues)").option("--limit <n>", "Max tasks to execute", (v) => Number(v)).option("--worker-id <id>", "Worker id (for claim/lock attribution)").action(async (options) => {
           const res = await handleWorkflowsWorkerTick(api, {

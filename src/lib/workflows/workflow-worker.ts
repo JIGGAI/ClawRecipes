@@ -1,3 +1,6 @@
+import { withGraphWorkflowAdmission } from './workflow-graph-guard';
+import { withWorkflowBoardTransaction } from './workflow-board-transaction';
+import { assertDispatchStorage, claimTicketDispatch, ticketDispatchPolicy } from './ticket-dispatch';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -106,7 +109,7 @@ async function buildTemplateVars(
  * This is a lightweight version of enqueueWorkflowRun that lives in the worker
  * to avoid circular imports (workflow-runner re-exports workflow-worker).
  */
-async function enqueueWorkflowRunForHandoff(api: OpenClawPluginApi, opts: {
+async function enqueueWorkflowRunForHandoffUnlocked(api: OpenClawPluginApi, opts: {
   teamId: string;
   workflowFile: string;
   trigger?: { kind: string; at?: string };
@@ -426,7 +429,7 @@ async function checkWaitingHandoffs(api: OpenClawPluginApi, teamId: string, team
 }
 
 // eslint-disable-next-line complexity, max-lines-per-function
-export async function runWorkflowWorkerTick(api: OpenClawPluginApi, opts: {
+async function runWorkflowWorkerTickUnlocked(api: OpenClawPluginApi, opts: {
   teamId: string;
   agentId: string;
   limit?: number;
@@ -442,6 +445,21 @@ export async function runWorkflowWorkerTick(api: OpenClawPluginApi, opts: {
   const workflowsDir = path.join(sharedContextDir, 'workflows');
   const runsDir = path.join(sharedContextDir, 'workflow-runs');
 
+  const ticketPolicy = await ticketDispatchPolicy(teamDir);
+  if (ticketPolicy && !opts.workerId?.trim()) throw new Error('Ticket pickup requires --worker-id with caller-supplied attribution (not authenticated session identity)');
+  if (ticketPolicy && !['lead','dev','dev-2','devops','test'].some(role => agentId === teamId + '-' + role)) throw new Error('Ticket pickup requires a configured team role queue');
+  if (ticketPolicy) {
+    await assertDispatchStorage(teamDir, teamId);
+    // Do not advance a legacy graph queue cursor or create a claim in role-pull.
+    // Migration must drain graph tasks, including stale historical entries.
+    let queued = '';
+    try { queued = await fs.readFile(path.join(sharedContextDir, 'workflow-queues', agentId + '.jsonl'), 'utf8'); }
+    catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+    for (const line of queued.split('\n').filter(line => line.trim())) {
+      const task: unknown = JSON.parse(line);
+      if (!isRecord(task) || task.kind !== 'ticket_pickup' || task.teamId !== teamId || task.nodeId !== 'ticket-pickup') throw new Error('Graph or malformed queue rejected in role-pull mode; drain legacy tasks before pickup');
+    }
+  }
   const workerId = String(opts.workerId ?? `workflow-worker:${process.pid}`);
   const limit = typeof opts.limit === 'number' && opts.limit > 0 ? Math.floor(opts.limit) : 1;
 
@@ -449,7 +467,7 @@ export async function runWorkflowWorkerTick(api: OpenClawPluginApi, opts: {
 
   // Check for waiting_handoff runs before processing normal queue
   try {
-    const handoffResults = await checkWaitingHandoffs(api, teamId, teamDir);
+    const handoffResults = ticketPolicy ? [] : await checkWaitingHandoffs(api, teamId, teamDir);
     for (const hr of handoffResults) {
       results.push({ taskId: '', runId: hr.runId, nodeId: hr.nodeId, status: `handoff:${hr.status}` });
     }
@@ -505,7 +523,15 @@ export async function runWorkflowWorkerTick(api: OpenClawPluginApi, opts: {
     let countedTowardLimit = true;
 
     try {
+      if (task.kind === 'ticket_pickup') {
+        if (task.teamId !== teamId) throw new Error('Ticket task team identity mismatch');
+        const pickup = await claimTicketDispatch(teamDir, agentId, task, workerId);
+        if (pickup) return { ok: true as const, teamId, agentId, workerId, results, pickup, ticketDispatchEnabled: true };
+        countedTowardLimit = false;
+        continue;
+      }
       if (task.kind !== 'execute_node') continue;
+      if (ticketPolicy) throw new Error('Graph execution disabled in role-pull mode; do not mix worker engines');
 
       await ensureDir(lockDir);
 
@@ -1671,5 +1697,13 @@ export async function runWorkflowWorkerTick(api: OpenClawPluginApi, opts: {
     await compactQueue(teamDir, agentId);
   } catch { /* intentional: best-effort compaction */ }
 
-  return { ok: true as const, teamId, agentId, workerId, results };
+  return { ok: true as const, teamId, agentId, workerId, results, ticketDispatchEnabled: !!ticketPolicy };
+}
+
+async function enqueueWorkflowRunForHandoff(api: OpenClawPluginApi, opts: Parameters<typeof enqueueWorkflowRunForHandoffUnlocked>[1]) {
+  return withGraphWorkflowAdmission(resolveTeamDir(api, opts.teamId), () => enqueueWorkflowRunForHandoffUnlocked(api, opts));
+}
+
+export async function runWorkflowWorkerTick(api: OpenClawPluginApi, opts: Parameters<typeof runWorkflowWorkerTickUnlocked>[1]) {
+  return withWorkflowBoardTransaction(resolveTeamDir(api, opts.teamId), () => runWorkflowWorkerTickUnlocked(api, opts));
 }

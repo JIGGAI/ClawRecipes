@@ -1,3 +1,4 @@
+import { handleTicketService, TICKET_SERVICE_CONTRACT } from "../lib/ticket-service";
 import path from "node:path";
 import fs from "node:fs/promises";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
@@ -5,8 +6,10 @@ import { ensureDir, fileExists, writeFileSafely } from "../lib/fs-utils";
 import { findTicketFile, handoffTicket, takeTicket } from "../lib/ticket-workflow";
 import { ticketStageDir } from "../lib/lanes";
 import { computeNextTicketNumber, TICKET_FILENAME_REGEX } from "../lib/ticket-finder";
-import { resolveTeamContext } from "../lib/workspace";
+import { resolveTeamContext, resolveTeamDir } from "../lib/workspace";
+import { withWorkflowSchedulerLock } from "../lib/workflows/workflow-scheduler-lock";
 import { VALID_ROLES, VALID_STAGES } from "../lib/constants";
+import { guardedTicketTransition, isGuardedTicketBoard } from "../lib/ticket-transition";
 import { scheduleManifestRegeneration } from "../lib/kitchen-manifest";
 
 export function patchTicketField(md: string, key: string, value: string): string {
@@ -31,7 +34,7 @@ type TicketRow = { stage: "backlog" | "in-progress" | "testing" | "done"; number
  * @param options - teamId
  * @returns Grouped tickets by stage
  */
-export async function handleTickets(api: OpenClawPluginApi, options: { teamId: string }) {
+async function readTicketsUnlocked(api: OpenClawPluginApi, options: { teamId: string }) {
   const teamId = String(options.teamId);
   const { teamDir } = await resolveTeamContext(api, teamId);
   const dirs = {
@@ -67,6 +70,12 @@ export async function handleTickets(api: OpenClawPluginApi, options: { teamId: s
   };
 }
 
+export async function handleTickets(api: OpenClawPluginApi, options: { teamId: string }) {
+  const teamDir = resolveTeamDir(api, options.teamId);
+  if (!await isGuardedTicketBoard(teamDir)) return readTicketsUnlocked(api, options);
+  return withWorkflowSchedulerLock(teamDir, () => readTicketsUnlocked(api, options));
+}
+
 /**
  * Move a ticket between backlog/in-progress/testing/done.
  * @param api - OpenClaw plugin API
@@ -82,6 +91,16 @@ export async function handleMoveTicket(
   const dest = String(options.to);
   if (!(VALID_STAGES as readonly string[]).includes(dest)) {
     throw new Error("--to must be one of: backlog, in-progress, testing, done");
+  }
+  const guarded = await guardedTicketTransition({
+    api, teamDir, ticket: options.ticket, operation: "move",
+    lane: dest as "backlog" | "in-progress" | "testing" | "done", dryRun: options.dryRun,
+  });
+  if (guarded) {
+    const plan = { from: guarded.srcPath, to: guarded.destPath };
+    if (options.dryRun) return { ok: true as const, plan };
+    scheduleManifestRegeneration(api);
+    return { ok: true, ...plan };
   }
   const srcPath = await findTicketFile(teamDir, options.ticket);
   if (!srcPath) throw new Error(`Ticket not found: ${options.ticket}`);
@@ -128,9 +147,13 @@ export async function handleAssign(
   const teamId = String(options.teamId);
   const { teamDir } = await resolveTeamContext(api, teamId);
   const owner = String(options.owner);
-  if (!(VALID_ROLES as readonly string[]).includes(owner)) {
-    throw new Error("--owner must be one of: dev, devops, lead, test");
+  if (!([...VALID_ROLES, "dev-2"] as readonly string[]).includes(owner)) {
+    throw new Error("--owner must be one of: dev, dev-2, devops, lead, test");
   }
+  const guarded = await guardedTicketTransition({
+    api, teamDir, ticket: options.ticket, operation: "assign", owner, dryRun: options.dryRun,
+  });
+  if (guarded) return { ok: true, plan: { ticketPath: guarded.destPath, owner } };
   const ticketPath = await findTicketFile(teamDir, options.ticket);
   if (!ticketPath) throw new Error(`Ticket not found: ${options.ticket}`);
   // Previously parsed for assignment-stub ids; assignment stubs are deprecated.
@@ -166,8 +189,8 @@ async function resolveTeamAndValidateRole(
   optionName: string
 ): Promise<{ teamDir: string }> {
   const { teamDir } = await resolveTeamContext(api, teamId);
-  if (!(VALID_ROLES as readonly string[]).includes(role)) {
-    throw new Error(`--${optionName} must be one of: dev, devops, lead, test`);
+  if (!([...VALID_ROLES, "dev-2"] as readonly string[]).includes(role)) {
+    throw new Error(`--${optionName} must be one of: dev, dev-2, devops, lead, test`);
   }
   return { teamDir };
 }
@@ -185,16 +208,17 @@ export async function handleTake(
   const teamId = String(options.teamId);
   const owner = String(options.owner ?? "dev");
   const { teamDir } = await resolveTeamAndValidateRole(api, teamId, owner, "owner");
-  if (options.dryRun) {
+  if (options.dryRun && !(await isGuardedTicketBoard(teamDir))) {
     const plan = await dryRunTicketMove(teamDir, options.ticket, "in-progress");
     return { plan: { ...plan, owner } };
   }
-  return takeTicket({
-    teamDir,
+  const result = await takeTicket({
+    api, dryRun: options.dryRun, teamDir,
     ticket: options.ticket,
     owner,
     overwriteAssignment: !!options.overwrite,
   });
+  return options.dryRun ? { plan: { from: result.srcPath, to: result.destPath, owner } } : result;
 }
 
 /**
@@ -210,18 +234,19 @@ export async function handleHandoff(
   const teamId = String(options.teamId);
   const tester = String(options.tester ?? "test");
   const { teamDir } = await resolveTeamAndValidateRole(api, teamId, tester, "tester");
-  if (options.dryRun) {
+  if (options.dryRun && !(await isGuardedTicketBoard(teamDir))) {
     const plan = await dryRunTicketMove(teamDir, options.ticket, "testing");
     return {
       plan: { ...plan, tester, note: plan.from.includes("testing") ? "already-in-testing" : "move-to-testing" },
     };
   }
-  return handoffTicket({
-    teamDir,
+  const result = await handoffTicket({
+    api, dryRun: options.dryRun, teamDir,
     ticket: options.ticket,
     tester,
     overwriteAssignment: !!options.overwrite,
   });
+  return options.dryRun ? { plan: { from: result.srcPath, to: result.destPath, tester } } : result;
 }
 
 /**
@@ -237,11 +262,21 @@ export async function handleDispatch(
   const teamId = String(options.teamId);
   const { teamDir } = await resolveTeamContext(api, teamId);
   const owner = String(options.owner ?? "dev");
-  if (!(VALID_ROLES as readonly string[]).includes(owner)) {
-    throw new Error("--owner must be one of: dev, devops, lead, test");
+  if (!([...VALID_ROLES, "dev-2"] as readonly string[]).includes(owner)) {
+    throw new Error("--owner must be one of: dev, dev-2, devops, lead, test");
   }
   const requestText = options.requestText.trim();
   if (!requestText) throw new Error("Request cannot be empty");
+  if (await isGuardedTicketBoard(teamDir)) {
+    // Number allocation, canonical create and inbox link are one board-locked
+    // service transaction. No legacy direct-write or notification fallback.
+    const result = await handleTicketService(api, {
+      teamId, contract: TICKET_SERVICE_CONTRACT,
+      requestJson: JSON.stringify({ operation: 'intake', requestText, owner, dryRun: !!options.dryRun }),
+    });
+    if (!options.dryRun) scheduleManifestRegeneration(api);
+    return result;
+  }
   const inboxDir = path.join(teamDir, "inbox");
   const backlogDir = ticketStageDir(teamDir, "backlog");
   // Assignment stubs are deprecated; do not create work/assignments/*.
@@ -261,7 +296,8 @@ export async function handleDispatch(
   const ticketPath = path.join(backlogDir, `${ticketNumStr}-${baseSlug}.md`);
   const receivedIso = new Date().toISOString();
   const inboxMd = `# Inbox — ${teamId}\n\nReceived: ${receivedIso}\n\n## Request\n${requestText}\n\n## Proposed work\n- Ticket: ${ticketNumStr}-${baseSlug}\n- Owner: ${owner}\n\n## Links\n- Ticket: ${path.relative(teamDir, ticketPath)}\n`;
-  const ticketMd = `# ${ticketNumStr}-${baseSlug}\n\nCreated: ${receivedIso}\nOwner: ${owner}\nStatus: queued\nInbox: ${path.relative(teamDir, inboxPath)}\n\n## Context\n${requestText}\n\n## Requirements\n- (fill in)\n\n## Acceptance criteria\n- (fill in)\n\n## Tasks\n- [ ] (fill in)\n\n## Comments\n- (use this section for @mentions, questions, decisions, and dated replies)\n`;
+  const backlogStatus = await isGuardedTicketBoard(teamDir) ? "backlog" : "queued";
+  const ticketMd = `# ${ticketNumStr}-${baseSlug}\n\nCreated: ${receivedIso}\nOwner: ${owner}\nStatus: ${backlogStatus}\nInbox: ${path.relative(teamDir, inboxPath)}\n\n## Context\n${requestText}\n\n## Requirements\n- (fill in)\n\n## Acceptance criteria\n- (fill in)\n\n## Tasks\n- [ ] (fill in)\n\n## Comments\n- (use this section for @mentions, questions, decisions, and dated replies)\n`;
   const plan = {
     teamId,
     request: requestText,
