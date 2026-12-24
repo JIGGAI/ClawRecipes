@@ -9,16 +9,17 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    env:
-      HOME: ${{ runner.temp }}/recipes-home
-      USERPROFILE: ${{ runner.temp }}/recipes-home
-      OPENCLAW_STATE_DIR: ${{ runner.temp }}/recipes-state
-      OPENCLAW_CONFIG_PATH: ${{ runner.temp }}/recipes-state/openclaw.json
     steps:
       - uses: actions/checkout@v4
 
       - name: Create isolated test home and state
-        run: mkdir -p "$HOME" "$OPENCLAW_STATE_DIR"
+        run: |
+          set -eu
+          home="$RUNNER_TEMP/recipes-home"
+          state="$RUNNER_TEMP/recipes-state"
+          mkdir -p "$home" "$state"
+          printf '%s\n' "HOME=$home" "USERPROFILE=$home" \
+            "OPENCLAW_STATE_DIR=$state" "OPENCLAW_CONFIG_PATH=$state/openclaw.json" >> "$GITHUB_ENV"
 
       - name: Setup Node
         uses: actions/setup-node@v4
