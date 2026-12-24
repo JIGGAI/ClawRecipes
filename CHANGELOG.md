@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 This project follows (roughly) [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.8] - 2026-12-24
+### Fixed
+- Include the merged durable ticket runner and transactional ticket-service lifecycle guards, including revision checks and interrupted-transition recovery.
+
+### Changed
+- Include the reviewed ordinary regression coverage and isolated CI verification.
+- Synchronize package, lockfile and plugin versions to 0.5.8. Release preparation only; publication and live installation require separate approval.
+
 ## [0.5.7] - 2026-12-16
 ### Fixed
 - Protect only the system team `main` (case/whitespace normalized) from removal; allow ordinary scaffolded `development-team` and other builtin-named instances. Bundled recipe assets are never removal targets.
