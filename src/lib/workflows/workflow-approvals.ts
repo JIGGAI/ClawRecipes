@@ -1,4 +1,3 @@
-import { withGraphWorkflowAdmission } from './workflow-graph-guard';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { OpenClawPluginApi } from 'openclaw/plugin-sdk';
@@ -19,7 +18,7 @@ async function approvalsPathFor(teamDir: string, runId: string) {
   return path.join(runsDir, runId, 'approvals', 'approval.json');
 }
 
-async function pollWorkflowApprovalsUnlocked(api: OpenClawPluginApi, opts: {
+export async function pollWorkflowApprovals(api: OpenClawPluginApi, opts: {
   teamId: string;
   limit?: number;
 }) {
@@ -94,7 +93,7 @@ async function pollWorkflowApprovalsUnlocked(api: OpenClawPluginApi, opts: {
   return { ok: true as const, teamId, polled: limitedPaths.length, resumed, skipped, results };
 }
 
-async function approveWorkflowRunUnlocked(api: OpenClawPluginApi, opts: {
+export async function approveWorkflowRun(api: OpenClawPluginApi, opts: {
   teamId: string;
   runId: string;
   approved: boolean;
@@ -121,7 +120,7 @@ async function approveWorkflowRunUnlocked(api: OpenClawPluginApi, opts: {
   return { ok: true as const, runId, status: next.status, approvalFile: path.relative(teamDir, approvalPath) };
 }
 
-async function resumeWorkflowRunUnlocked(api: OpenClawPluginApi, opts: {
+export async function resumeWorkflowRun(api: OpenClawPluginApi, opts: {
   teamId: string;
   runId: string;
 }) {
@@ -314,16 +313,4 @@ async function resumeWorkflowRunUnlocked(api: OpenClawPluginApi, opts: {
   }));
 
   return { ok: true as const, runId, status: 'waiting_workers' as const, ticketPath, runLogPath };
-}
-
-export async function pollWorkflowApprovals(api: OpenClawPluginApi, opts: Parameters<typeof pollWorkflowApprovalsUnlocked>[1]) {
-  return withGraphWorkflowAdmission(resolveTeamDir(api, opts.teamId), () => pollWorkflowApprovalsUnlocked(api, opts));
-}
-
-export async function approveWorkflowRun(api: OpenClawPluginApi, opts: Parameters<typeof approveWorkflowRunUnlocked>[1]) {
-  return withGraphWorkflowAdmission(resolveTeamDir(api, opts.teamId), () => approveWorkflowRunUnlocked(api, opts));
-}
-
-export async function resumeWorkflowRun(api: OpenClawPluginApi, opts: Parameters<typeof resumeWorkflowRunUnlocked>[1]) {
-  return withGraphWorkflowAdmission(resolveTeamDir(api, opts.teamId), () => resumeWorkflowRunUnlocked(api, opts));
 }

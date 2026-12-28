@@ -1,5 +1,3 @@
-import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
-import { guardedTicketTransition } from "./ticket-transition";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -26,11 +24,7 @@ export async function findTicketFile(teamDir: string, ticketArgRaw: string) {
   return findTicketFileFromFinder({ teamDir, ticket: ticketArgRaw });
 }
 
-export async function takeTicket(opts: { api?: OpenClawPluginApi; dryRun?: boolean; teamDir: string; ticket: string; owner?: string; overwriteAssignment: boolean }) {
-  const guarded = await guardedTicketTransition({
-    ...opts, operation: "take", lane: "in-progress", owner: opts.owner ?? "dev",
-  });
-  if (guarded) return guarded;
+export async function takeTicket(opts: { teamDir: string; ticket: string; owner?: string; overwriteAssignment: boolean }) {
   const teamDir = opts.teamDir;
   const owner = (opts.owner ?? 'dev').trim() || 'dev';
   const ownerSafe = owner.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/(^-|-$)/g, '') || 'dev';
@@ -60,11 +54,7 @@ export async function takeTicket(opts: { api?: OpenClawPluginApi; dryRun?: boole
   return { srcPath, destPath, moved: !alreadyInProgress };
 }
 
-export async function handoffTicket(opts: { api?: OpenClawPluginApi; dryRun?: boolean; teamDir: string; ticket: string; tester?: string; overwriteAssignment: boolean }) {
-  const guarded = await guardedTicketTransition({
-    ...opts, operation: "handoff", lane: "testing", owner: opts.tester ?? "test",
-  });
-  if (guarded) return guarded;
+export async function handoffTicket(opts: { teamDir: string; ticket: string; tester?: string; overwriteAssignment: boolean }) {
   const teamDir = opts.teamDir;
   const tester = (opts.tester ?? 'test').trim() || 'test';
   const testerSafe = tester.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/(^-|-$)/g, '') || 'test';
