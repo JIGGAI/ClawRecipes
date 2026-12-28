@@ -55,6 +55,7 @@ import {
   planWorkspaceCleanup,
 } from "./src/lib/cleanup-workspaces";
 import { resolveCanonicalWorkspaceRoot, resolveWorkspaceRoot } from "./src/lib/workspace";
+import { handleHelperInstall } from "./src/handlers/helper-install";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v);
@@ -800,6 +801,15 @@ workflows
               teamId: String(options.teamId ?? ''),
             });
             console.log(JSON.stringify(res, null, 2));
+          });
+
+        cmd
+          .command("helper-install")
+          .description("Inspect/install pinned helper generations; unmanaged legacy helpers fail closed")
+          .requiredOption("--team-id <teamId>", "Existing configured team id")
+          .requiredOption("--request-json <json>", "inspect, install or rollback with expected digests")
+          .action(async (options: { teamId: string; requestJson: string }) => {
+            console.log(JSON.stringify(await handleHelperInstall(api, options)));
           });
 
         cmd
