@@ -42,7 +42,6 @@ url = https://github.com/${identity}.git
     ["merge-email-notify.py","--root",root,"--check"],
     ["pr-ready-telegram-notify.py","--root",root,"--state-key","fixture","--not-ready"],
     ["ticket-transition.py","--root",root,"--ticket","0001","--to-lane","done","--owner","lead"],
-    ["closeout-snapshot.py","--root",root,"--ticket","0001"],
     ["worktree-retention.py","--team-root",root,"--apply","--json"],
     ["albert-release-adapter.py","expected"],
     ["albert-runtime-release-adapter.py","expected"],
@@ -68,7 +67,7 @@ url = https://github.com/${identity}.git
   }
   fs.writeFileSync(policyPath,"{broken");for(const command of commands)run(command);
   fs.writeFileSync(policyPath,JSON.stringify(policy));
-  for(const command of commands.filter(c=>!["ticket-transition.py","closeout-snapshot.py"].includes(c[0]))) {
+  for(const command of commands.filter(c=>c[0]!=="ticket-transition.py")) {
     const args=command.filter(x=>x!=="--apply");if(command[0]!=="worktree-retention.py")args.push("--plan");
     assert.equal(JSON.parse(run(args,true).stdout).mode,"plan");
   }
@@ -92,7 +91,7 @@ url = https://github.com/${identity}.git
   }
   fs.symlinkSync(os.tmpdir(),path.join(root,"shared-context/escape"));for(const command of commands)run(command);fs.unlinkSync(path.join(root,"shared-context/escape"));
   const reg=path.join(repo,".git/worktrees/escape");fs.mkdirSync(reg,{recursive:true});fs.writeFileSync(path.join(reg,"gitdir"),"/outside/worktree/.git");
-  run(commands.find(c=>c[0]==="worktree-retention.py"));run(commands.find(c=>c[0]==="worktree-retention.py").filter(x=>x!=="--apply"));
-  fs.writeFileSync(path.join(reg,"gitdir"),path.join(root,"worktrees/escape/.git"));fs.mkdirSync(path.join(root,"worktrees"));fs.symlinkSync(os.tmpdir(),path.join(root,"worktrees/escape"));run(commands.find(c=>c[0]==="worktree-retention.py"));
+  run(commands[6]);run(commands[6].filter(x=>x!=="--apply"));
+  fs.writeFileSync(path.join(reg,"gitdir"),path.join(root,"worktrees/escape/.git"));fs.mkdirSync(path.join(root,"worktrees"));fs.symlinkSync(os.tmpdir(),path.join(root,"worktrees/escape"));run(commands[6]);
   console.log("PASS: "+cases+" denial/plan cases; zero filesystem, subprocess or network effects");
 } finally { fs.rmSync(root,{recursive:true,force:true}); }
