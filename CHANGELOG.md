@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 This project follows (roughly) [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.9] - 2026-12-28
+### Fixed
+- Restore the existing workflow runner and ticket operations by reverting the added ticket-dispatch/shared-mutation integration and managed-helper provisioning (#313).
+- Remove the new helper-adoption prerequisite while retaining earlier team hygiene and operational-housekeeping safeguards.
+
+### Changed
+- Synchronize package, lockfile and plugin versions for a new public release; previously published 0.5.8 is not overwritten.
+- Existing team data, role assignments and custom configuration are not migrated by this release. No OpenClaw core changes are included.
+
 ## [0.5.8] - 2026-12-24
 ### Fixed
 - Include the merged durable ticket runner and transactional ticket-service lifecycle guards, including revision checks and interrupted-transition recovery.
